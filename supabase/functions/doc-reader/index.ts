@@ -59,11 +59,19 @@ async function work(admin: Admin, t: Ticket): Promise<void> {
     const facts = pickFacts(res)
     if (!facts) throw new Error('err.no_tool_call' + (res.stop_reason ? ': ' + String(res.stop_reason) : ''))
     const usage = usageOf(res)
-    const { error: e3 } = await admin.rpc('doc_read_finish', {
+    // The reading is paid for by now: a save the database threw out (two files finishing at once) is tried again.
+    const args = {
       p_file: t.file_id, p_model: String(res.model ?? t.model), p_pages: pdfPages(bytes),
       p_in: usage.input, p_out: usage.output, p_facts: facts,
-    })
-    if (e3) throw new Error('err.save: ' + e3.message)
+    }
+    let saveError = ''
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const { error: e3 } = await admin.rpc('doc_read_finish', args)
+      if (!e3) { saveError = ''; break }
+      saveError = e3.message
+      await new Promise(resolve => setTimeout(resolve, 1500 * attempt))
+    }
+    if (saveError) throw new Error('err.save: ' + saveError)
   } catch (e) {
     const retry = e instanceof ApiError ? e.retry : null
     const message = (e instanceof Error ? e.message : String(e)).slice(0, 200)
