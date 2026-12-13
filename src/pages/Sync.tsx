@@ -34,8 +34,8 @@ export default function SyncPage() {
             {conn === 'not_configured' && <p className="mt-1.5 max-w-3xl text-[15.5px] leading-relaxed">{t('sync.off.body')}</p>}
             {conn === 'error' && state?.last_error && <p className="mt-1.5 text-[15.5px]"><bdi>{state.last_error}</bdi></p>}
             <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-2 text-[15px]">
-              <div><dt className="text-sm text-muted">{t('sync.lastManual')}</dt><dd className="num font-bold">{when(state?.last_manual_at ?? null) || t('sync.never')}</dd></div>
-              {conn !== 'not_configured' && <div><dt className="text-sm text-muted">{t('sync.lastAuto')}</dt><dd className="num font-bold">{when(state?.last_sync_at ?? null) || t('sync.never')}</dd></div>}
+              <div><dt className="text-sm text-muted">{t('sync.lastManual')}</dt><dd className="font-bold"><span className="num">{when(state?.last_manual_at ?? null) || t('sync.never')}</span></dd></div>
+              {conn !== 'not_configured' && <div><dt className="text-sm text-muted">{t('sync.lastAuto')}</dt><dd className="font-bold"><span className="num">{when(state?.last_sync_at ?? null) || t('sync.never')}</span></dd></div>}
             </dl>
             <Link to="/files" className="mt-4 inline-flex h-10 items-center rounded-lg border border-line-2 bg-card px-4 text-sm font-semibold hover:border-text/40">{t('sync.toFiles')}</Link>
           </div>

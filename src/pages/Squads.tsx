@@ -51,7 +51,7 @@ export default function SquadsPage() {
                           <div className="truncate text-sm text-muted">{[tm.league, tm.ifa_team_no && t('squads.teamNo', { n: tm.ifa_team_no })].filter(Boolean).join(' · ') || ' '}</div>
                         </div>
                         <div className="text-end">
-                          <div className="num text-2xl font-extrabold leading-none">{n}</div>
+                          <div className="text-2xl font-extrabold leading-none"><span className="num">{n}</span></div>
                           <div className="text-xs text-muted">{n ? playersCount(n).replace(/^[\d,]+\s*/, '') : t('squads.none')}</div>
                         </div>
                         <ChevronLeft size={18} className="shrink-0 text-faint ltr:-scale-x-100" />

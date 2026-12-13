@@ -64,7 +64,12 @@ body {
 }
 
 /* a number, a sum, a date or a Latin name inside Hebrew keeps its own order and never jumps to the other side */
+/* A number, a date, a phone: one closed unit, always read left to right, whatever the line around it. */
 .num, bdi { unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+.num { direction: ltr; }
+/* A box whose direction follows what is typed in it (a season, a phone, a name) still sits on the reading side of the form. */
+input[dir="auto"] { text-align: start; }
+html[dir="rtl"] input[dir="auto"] { text-align: right; }
 
 .label-caps { font-weight: 700; font-size: 12.5px; }
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ChevronRight, FileText, FileX2, Pencil } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ChevronRight, FilePen, FileText, FileX2, Pencil } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, ScrollX, Select, Spinner, Td, Textarea, Th, cx } from '../components/ui'
+import { Alert, Badge, Button, Card, DateInput, Empty, Field, Input, Modal, PageHeader, ScrollX, Select, Spinner, Td, Textarea, Th, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { fieldName, nis, showField, STATE_TONE, yesNo, type ContractRow } from '../lib/contracts'
 import { FILE_COLS, fileSize, type FileRow } from '../lib/load'
@@ -53,8 +53,8 @@ function EditForm({ c, terms, onClose, onSaved }: { c: ContractRow; terms: strin
         <p className="text-sm text-muted">{t('contract.editHint')}</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label={t('contracts.signed')}><Select value={signed} onChange={e => setSigned(e.target.value)}><option value="">{t('contract.unknown')}</option><option value="true">{t('common.yes')}</option><option value="false">{t('common.no')}</option></Select></Field>
-          <Field label={t('contract.start')}><Input type="date" value={start} onChange={e => setStart(e.target.value)} /></Field>
-          <Field label={t('contract.end')}><Input type="date" value={end} onChange={e => setEnd(e.target.value)} /></Field>
+          <Field label={t('contract.start')}><DateInput value={start} onChange={setStart} /></Field>
+          <Field label={t('contract.end')}><DateInput value={end} onChange={setEnd} /></Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label={t('contract.monthlyNis')}><Input dir="ltr" className="text-end" inputMode="decimal" value={monthly} onChange={e => setMonthly(e.target.value.replace(/[^\d.]/g, ''))} /></Field>
@@ -70,6 +70,7 @@ function EditForm({ c, terms, onClose, onSaved }: { c: ContractRow; terms: strin
 export default function ContractPage() {
   const { id } = useParams()
   const { season, can } = useAuth()
+  const navigate = useNavigate()
   const [c, setC] = useState<ContractRow | null | undefined>(undefined)
   const [terms, setTerms] = useState('')
   const [claims, setClaims] = useState<Claim[]>([])
@@ -107,7 +108,7 @@ export default function ContractPage() {
     <div>
       {back}
       <PageHeader title={c.full_name} description={<span className="flex flex-wrap items-center gap-2">{c.team_name && <span>{c.team_name}</span>}<Badge tone={STATE_TONE[c.state]}>{t(`contracts.st.${c.state}`)}</Badge>{c.origin === 'document' && <Badge>{t('contracts.fromFiles')}</Badge>}{c.disagreements > 0 && <Badge tone="warn">{t('contracts.disagree')}</Badge>}</span>}
-        actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{can('contracts', 2) && <Button variant="primary" onClick={() => setEdit(true)}><Pencil size={15} />{t('contract.edit')}</Button>}</>} />
+        actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{can('contracts', 2) && <><Button onClick={() => navigate(`/contracts/drafts/new?player=${c.player_id}`)}><FilePen size={15} />{t('cdr.forPlayer')}</Button><Button variant="primary" onClick={() => setEdit(true)}><Pencil size={15} />{t('contract.edit')}</Button></>}</>} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="p-5">

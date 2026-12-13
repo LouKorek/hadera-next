@@ -28,6 +28,8 @@ const SyncPage = page(() => import('./pages/Sync'))
 const DocumentsPage = page(() => import('./pages/Documents'))
 const ContractsPage = page(() => import('./pages/Contracts'))
 const ContractPage = page(() => import('./pages/Contract'))
+const ContractDraftsPage = page(() => import('./pages/ContractDrafts'))
+const ContractDraftPage = page(() => import('./pages/ContractDraft'))
 
 export default function App() {
   const { loading, session, profile, can } = useAuth()
@@ -58,6 +60,9 @@ export default function App() {
         <Route path="sync" element={<Need ok={admin}><Suspense fallback={<Spinner />}><SyncPage /></Suspense></Need>} />
         <Route path="documents" element={<Need ok={can('documents')}><Suspense fallback={<Spinner />}><DocumentsPage /></Suspense></Need>} />
         <Route path="contracts" element={<Need ok={can('contracts')}><Suspense fallback={<Spinner />}><ContractsPage /></Suspense></Need>} />
+        {/* the contract generator comes before contracts/:id, so "drafts" is not read as a contract */}
+        <Route path="contracts/drafts" element={<Need ok={can('contracts')}><Suspense fallback={<Spinner />}><ContractDraftsPage /></Suspense></Need>} />
+        <Route path="contracts/drafts/:id" element={<Need ok={can('contracts')}><Suspense fallback={<Spinner />}><ContractDraftPage /></Suspense></Need>} />
         <Route path="contracts/:id" element={<Need ok={can('contracts')}><Suspense fallback={<Spinner />}><ContractPage /></Suspense></Need>} />
         {/* every screen of the system has an address from the first day; one that is not built yet says what it will hold */}
         {ALL_ITEMS.filter(i => stateOf(i) !== 'live').map(i => (

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { FileSignature } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { FilePen, FileSignature } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { Badge, Card, Empty, PageHeader, ScrollX, SearchInput, Segmented, Select, Spinner, Stat, Td, Th } from '../components/ui'
+import { Badge, Button, Card, Empty, PageHeader, ScrollX, SearchInput, Segmented, Select, Spinner, Stat, Td, Th } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { nis, STATE_TONE, type ContractRow, type CState } from '../lib/contracts'
 import { date, t } from '../i18n'
@@ -11,7 +11,8 @@ import { date, t } from '../i18n'
 type Filter = 'all' | CState
 
 export default function ContractsPage() {
-  const { season } = useAuth()
+  const { season, can } = useAuth()
+  const navigate = useNavigate()
   const [rows, setRows] = useState<ContractRow[] | null>(null)
   const [state, setState] = useState<Filter>('all')
   const [team, setTeam] = useState('')
@@ -31,7 +32,7 @@ export default function ContractsPage() {
   return (
     <div>
       <PageHeader eyebrow={season ? t('app.season', { s: season.label }) : undefined} title={t('contracts.title')} description={t('contracts.desc')}
-        actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
+        actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{can('contracts', 2) && <Button onClick={() => navigate('/contracts/drafts')}><FilePen size={16} />{t('cdr.open')}</Button>}</>} />
       {rows.length === 0 ? <Card><Empty icon={<FileSignature size={20} />} title={t('contracts.empty')}>{t('contracts.emptyHint')}</Empty></Card> : (
         <>
           <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">

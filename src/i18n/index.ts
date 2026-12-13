@@ -32,9 +32,10 @@ const nf = new Intl.NumberFormat('he-IL')
 export const num = (n: number) => nf.format(n)
 /** agorot → "₪ 1,750" (sums are kept as whole agorot) */
 export const money = (agorot: number) => `₪ ${nf.format(Math.round(agorot) / 100)}`
-/** "2027-05-31" → "31.5.2027" */
+/** "2027-05-31" → "31.05.2027". Always dd.mm.yyyy: two digits for the day and the month, four for the year. */
 export function date(iso: string | null | undefined): string {
   if (!iso) return ''
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
-  return `${d}.${m}.${y}`
+  if (!y || !m || !d) return ''
+  return `${String(d).padStart(2, '0')}.${String(m).padStart(2, '0')}.${y}`
 }

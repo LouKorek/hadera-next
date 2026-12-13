@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeftRight, ChevronRight, Lock, Pencil, UserX } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeftRight, ChevronRight, FilePen, Lock, Pencil, UserX } from 'lucide-react'
 import { supabase, type Team } from '../lib/supabase'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Spinner } from '../components/ui'
@@ -48,6 +48,7 @@ export default function PlayerPage() {
   const { id } = useParams()
   const { seasons, can, profile } = useAuth()
   const admin = isAdmin(profile)
+  const navigate = useNavigate()
   const [editName, setEditName] = useState(false)
   const seesPrivate = can('private')
   const [p, setP] = useState<Player | null | undefined>(undefined)
@@ -85,7 +86,7 @@ export default function PlayerPage() {
     <div>
       {back}
       <PageHeader title={p.full_name} description={squads.map(s => teamName(s.team_id)).filter(Boolean).join(' · ') || undefined}
-        actions={<>{admin && <Button onClick={() => setEditName(true)}><Pencil size={16} />{t('player.nameEdit')}</Button>}<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" /></>} />
+        actions={<>{can('contracts', 2) && <Button onClick={() => navigate(`/contracts/drafts/new?player=${p.id}`)}><FilePen size={16} />{t('cdr.forPlayer')}</Button>}{admin && <Button onClick={() => setEditName(true)}><Pencil size={16} />{t('player.nameEdit')}</Button>}<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" /></>} />
       {admin && p.name_check && <div className="mb-5"><Alert tone="warn">{t('player.nameCheckHint')}</Alert></div>}
       {editName && <NameEditor p={p} onClose={() => setEditName(false)} onSaved={(first, last) => { setP({ ...p, first_name: first, last_name: last, full_name: `${first} ${last}`, name_check: false }); setEditName(false) }} />}
       <div className="grid gap-5 lg:grid-cols-2">

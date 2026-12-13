@@ -1,0 +1,41 @@
+@font-face{font-family:'DavidLibre';font-weight:400;src:url(/contracts/fonts/david-libre-hebrew-400-normal.woff2) format('woff2');unicode-range:U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}@font-face{font-family:'DavidLibre';font-weight:400;src:url(/contracts/fonts/david-libre-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2013-2014,U+2018-201D,U+2022,U+2026}@font-face{font-family:'DavidLibre';font-weight:700;src:url(/contracts/fonts/david-libre-hebrew-700-normal.woff2) format('woff2');unicode-range:U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}@font-face{font-family:'DavidLibre';font-weight:700;src:url(/contracts/fonts/david-libre-latin-700-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2013-2014,U+2018-201D,U+2022,U+2026}
+@page{size:A4;margin:24mm 20mm 24mm 20mm;
+  @bottom-center{content:"עמוד " counter(page) " מתוך " counter(pages);font-family:'DavidLibre';font-size:8pt;color:#6b6b6b}
+  @bottom-right{content:"__FOOT__";font-family:'DavidLibre';font-size:8pt;color:#6b6b6b}
+  @bottom-left{content:"ראשי תיבות: ________  ________  ________";font-family:'DavidLibre';font-size:8pt;color:#6b6b6b}}
+*{box-sizing:border-box}
+html{direction:rtl}
+body{font-family:'DavidLibre','David',serif;font-size:11.5pt;line-height:1.5;color:#1b1b1f;margin:0;text-align:justify}
+.num,bdi{unicode-bidi:isolate}
+header.top{display:flex;align-items:center;gap:14px;border-block-end:2.5px solid #C0181E;padding-block-end:10px;margin-block-end:16px}
+header.top img{width:58px;height:58px}
+header.top .club{font-family:'DavidLibre';font-weight:700;font-size:13pt;line-height:1.25}
+header.top .club small{display:block;font-weight:400;font-size:8.5pt;color:#555}
+header.top .ref{margin-inline-start:auto;font-family:'DavidLibre';font-size:8.5pt;color:#555;text-align:end;line-height:1.5}
+h1{font-family:'DavidLibre';font-weight:800;font-size:21pt;margin:6px 0 2px;text-align:center;letter-spacing:.2px}
+.sub{font-family:'DavidLibre';text-align:center;color:#555;font-size:10.5pt;margin-block-end:14px}
+h2{font-family:'DavidLibre';font-weight:700;font-size:12pt;margin:18px 0 6px;break-after:avoid;display:flex;gap:8px;align-items:baseline}
+h2 .n{color:#C0181E;min-width:1.6em}
+h2.part{font-size:13.5pt;border-block-end:1px solid #d9d9d9;padding-block-end:4px;margin-block-start:22px;display:block}
+p{margin:0 0 6px}
+.cl{display:grid;grid-template-columns:2.9em 1fr;gap:0 4px;margin-block-end:5px}
+.cl>.n{font-family:'DavidLibre';font-size:9.5pt;color:#444;padding-block-start:1.5px}
+.cl.s{margin-inline-start:2.9em;grid-template-columns:3.4em 1fr}
+.parties{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 12px}
+.party{border:1px solid #d9d9d9;border-radius:6px;padding:9px 11px;text-align:start;break-inside:avoid}
+.party b.t{font-family:'DavidLibre';font-size:9pt;color:#C0181E;display:block;margin-block-end:2px}
+.party .nm{font-weight:700;font-size:12pt}
+.party small{color:#555;font-family:'DavidLibre';font-size:8.5pt}
+table.terms{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:10.5pt;text-align:start}
+table.terms td{border:1px solid #d9d9d9;padding:6px 9px;vertical-align:top}
+table.terms td.k{width:31%;background:#f6f4f1;font-family:'DavidLibre';font-weight:600;font-size:9.5pt}
+table.terms tr{break-inside:avoid}
+.f{background:transparent;border-radius:3px;padding:0 2px;unicode-bidi:isolate}
+.note{font-family:'DavidLibre';font-size:8.5pt;color:#555;text-align:start;margin:4px 0 10px}
+.sig{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-block-start:26px;break-inside:avoid}
+.sig div{border-block-start:1px solid #1b1b1f;padding-block-start:4px;font-family:'DavidLibre';font-size:9pt;text-align:center;margin-block-start:34px}
+.sig.two{grid-template-columns:1fr 1fr}
+.pb{break-before:page}
+.wm{position:fixed;inset-block-start:42%;inset-inline:0;text-align:center;font-family:'DavidLibre';font-weight:800;font-size:44pt;color:rgba(192,24,30,.07);transform:rotate(-24deg);z-index:-1}
+ul.t{margin:2px 0 6px;padding-inline-start:1.2em}
+ul.t li{margin-block-end:2px}

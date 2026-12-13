@@ -47,6 +47,35 @@ const width = (c?: string) => /(^|\s)w-/.test(c ?? '') ? '' : 'w-full'
 export function Input(p: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...p} className={cx(inputCls, width(p.className), 'h-10', p.className)} />
 }
+// A date is typed and shown as dd.mm.yyyy, the same on every computer: the browser's own date box follows the language
+// of the browser (an English Chrome shows month first), and a date must never be read the wrong way round.
+// value / onChange speak ISO (yyyy-mm-dd); an unfinished or impossible date gives ''.
+const isoToDmy = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}.${m[2]}.${m[1]}` : '' }
+const dmyToIso = (v: string) => {
+  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(v.trim()); if (!m) return ''
+  const d = +m[1], mo = +m[2], y = +m[3]; const dt = new Date(Date.UTC(y, mo - 1, d))
+  return y >= 1900 && y <= 2100 && dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? `${m[3]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : ''
+}
+export function DateInput({ value, onChange, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: string; onChange: (iso: string) => void }) {
+  const [text, setText] = useState(isoToDmy(value))
+  const [last, setLast] = useState(value)
+  if (value !== last) { setLast(value); if (dmyToIso(text) !== value) setText(isoToDmy(value)) }
+  const bad = text.trim() !== '' && dmyToIso(text) === ''
+  const type = (raw: string) => {
+    // digits are enough: 05012027 becomes 05.01.2027; a typed dot, slash or dash also moves to the next part
+    const p = raw.replace(/[\/\-,\s]/g, '.').replace(/[^\d.]/g, '').replace(/\.{2,}/g, '.').replace(/^\./, '').split('.')
+    let d = p[0] ?? '', m = p[1] ?? '', y = p.slice(2).join('')
+    if (d.length > 2) { m = d.slice(2) + m; d = d.slice(0, 2) }
+    if (m.length > 2) { y = m.slice(2) + y; m = m.slice(0, 2) }
+    y = y.slice(0, 4)
+    const forward = raw.length > text.length
+    const v = d + (p.length > 1 || m || (d.length === 2 && forward) ? '.' : '') + m + (p.length > 2 || y || (m.length === 2 && forward) ? '.' : '') + y
+    setText(v); const iso = dmyToIso(v); setLast(iso); onChange(iso)
+  }
+  return <input {...rest} type="text" inputMode="numeric" dir="ltr" placeholder="dd.mm.yyyy" autoComplete="off" value={text} aria-invalid={bad || undefined}
+    onChange={e => type(e.target.value)} onBlur={e => { const iso = dmyToIso(text); if (iso) setText(isoToDmy(iso)); rest.onBlur?.(e) }}
+    className={cx(inputCls, width(rest.className), 'h-10 text-end tabular-nums', bad && 'border-danger', rest.className)} />
+}
 export function Select({ children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...p} className={cx(inputCls, width(p.className), 'h-10 pe-8', p.className)}>{children}</select>
 }
