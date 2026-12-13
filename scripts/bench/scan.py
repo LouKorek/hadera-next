@@ -1,0 +1,102 @@
+"""Every live screen in four sizes, with invented data and no database.
+
+Builds nothing by itself: run.sh builds the app against a made-up address, serves it, and calls this file.
+The browser's calls to the database are answered here from FIXTURES (invented names and numbers only).
+For each screen and size it saves a picture and fails on: a page wider than the screen, an error in the console,
+a tap target on a phone smaller than 40px. Pictures land in /tmp/hn-bench.
+"""
+import asyncio, base64, json, re, sys, time
+from urllib.parse import urlparse, parse_qs
+from playwright.async_api import async_playwright
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:4179'
+OUT = '/tmp/hn-bench'
+SIZES = [('small-phone', 360, 640), ('phone', 390, 844), ('tablet', 820, 1180), ('desktop', 1366, 900)]
+U, P, S = '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000b1'
+def uid(n): return f'00000000-0000-4000-8000-{n:012d}'
+DEPS = [{'id': uid(101), 'code': 'seniors', 'name': 'בוגרים', 'sort': 1}, {'id': uid(102), 'code': 'youth_upper', 'name': 'מחלקת נוער – חטיבה עליונה', 'sort': 2}]
+TEAM_NAMES = [('בוגרים', 101, 'ליגה לאומית', None), ('נוער', 102, 'ליגת העל לנוער', '2429'), ('נערים א על', 102, 'ליגת העל לנערים א', '2316'), ('נערים ב על', 102, None, '2724'), ('נערים א מערב', 102, None, '7331')]
+TEAMS = [{'id': uid(200 + i), 'department_id': uid(d), 'name': n, 'age_group': None, 'league': l, 'ifa_team_no': no, 'sort': i, 'is_active': True} for i, (n, d, l, no) in enumerate(TEAM_NAMES)]
+FIRST = ['אורי', 'נועם', 'איתי', 'יובל', 'עידו', 'רון', 'תומר', 'אדם', 'מוחמד', 'אחמד', 'דניאל', 'עומר', 'ליאם', 'יהונתן']
+LAST = ['לדוגמה', 'דוגמאי', 'בדיקה', 'ניסיון', 'אבו-דוגמה', 'הדגמה', 'מבחן']
+STATUS = ['active'] * 9 + ['loan_in', 'loan_out', 'trial']
+SQUAD = [{'player_id': uid(1000 + i), 'full_name': f'{FIRST[i % len(FIRST)]} {LAST[(i * 3) % len(LAST)]}', 'birth_date': f'{2008 + i % 4}-{1 + i % 12:02d}-{1 + (i * 7) % 28:02d}',
+          'team_id': TEAMS[1 + i % 4]['id'], 'team_name': TEAMS[1 + i % 4]['name'], 'status': STATUS[i % len(STATUS)], 'years_at_club': i % 6 or None,
+          'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
+          'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
+PROFILE = {'id': U, 'username': 'bench', 'full_name': 'משתמש בדיקה', 'phone': None, 'role': 'owner', 'status': 'active', 'lang': 'he', 'org_id': uid(1), 'project_id': P,
+           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings'], 'invite_expires_at': None,
+           'invite_accepted_at': '2026-12-01T10:00:00Z', 'approved_at': '2026-12-01T10:00:00Z', 'last_seen_at': '2026-12-13T09:00:00Z', 'created_at': '2026-12-01T10:00:00Z'}
+USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role=r, status=s, last_seen_at=ls, invite_accepted_at=ia)
+                     for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
+                                                               ('coach1', 'מאמן לדוגמה', 'coach', 'active', None, None), ('old1', 'משתמש נעול', 'observer', 'locked', '2026-11-01T08:00:00Z', '2026-10-02T08:00:00Z')])]
+AREAS = ['contracts', 'payments', 'finance', 'documents', 'private', 'players', 'squads', 'transfers', 'review', 'assistant', 'files', 'sync', 'users', 'settings', 'reports']
+P0 = SQUAD[0]
+TABLES = {
+    'profiles': USERS, 'projects': [{'id': P, 'name': 'הפועל חדרה', 'slug': 'hadera', 'timezone': 'Asia/Jerusalem', 'sharepoint_root': 'Hadera System', 'settings': {}}],
+    'seasons': [{'id': S, 'project_id': P, 'label': '2026/27', 'starts_on': '2026-07-01', 'ends_on': '2027-06-30', 'is_current': True}],
+    'departments': DEPS, 'teams': TEAMS,
+    'players': [{'id': r['player_id'], 'full_name': r['full_name'], 'birth_date': r['birth_date'], 'position': None, 'notes': None} for r in SQUAD],
+    'team_players': [dict(player_id=r['player_id'], team_id=r['team_id'], season_id=S, status=r['status'], years_at_club=r['years_at_club'], minutes_target=r['minutes_target'], loan_club=r['loan_club']) for r in SQUAD],
+    'player_registrations': [{'player_id': r['player_id'], 'season_id': S, 'ifa_player_no': r['ifa_player_no']} for r in SQUAD],
+    'player_aliases': [{'player_id': P0['player_id'], 'alias': 'לדוגמא אורי'}],
+    'player_private': [{'player_id': P0['player_id'], 'id_number': '000000018', 'address': 'רחוב לדוגמה 1, חדרה'}],
+    'player_guardians': [{'id': uid(9001), 'player_id': P0['player_id'], 'full_name': 'הורה לדוגמה', 'relation': 'parent', 'phone': '050-0000000'}],
+}
+RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'touch_last_seen': None, 'tour_seen': None,
+       'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'}}
+def jwt():
+    b = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
+    return f"{b({'alg': 'HS256', 'typ': 'JWT'})}.{b({'sub': U, 'role': 'authenticated', 'exp': int(time.time()) + 86400 * 30})}.bench"
+AUTH_USER = {'id': U, 'aud': 'authenticated', 'role': 'authenticated', 'email': 'bench@users.haderanext.app', 'app_metadata': {}, 'user_metadata': {}, 'created_at': '2026-12-01T10:00:00Z'}
+SESSION = {'access_token': jwt(), 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(time.time()) + 86400 * 30, 'refresh_token': 'bench', 'user': AUTH_USER}
+SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('player', f"/players/{P0['player_id']}"), ('squads', '/squads'), ('settings', '/settings'),
+           ('soon-contracts', '/contracts'), ('soon-attendance', '/attendance')]
+PUBLIC = [('login', '/login'), ('welcome', '/welcome/bench-token')]
+
+async def answer(route):
+    req = route.request
+    u = urlparse(req.url); q = parse_qs(u.query)
+    if '/auth/v1/' in u.path:
+        return await route.fulfill(status=200, content_type='application/json', body=json.dumps(AUTH_USER if u.path.endswith('/user') else SESSION))
+    name = u.path.split('/rest/v1/')[1]
+    if name.startswith('rpc/'):
+        return await route.fulfill(status=200, content_type='application/json', body=json.dumps(RPC.get(name[4:])))
+    rows = TABLES.get(name, [])
+    for k, v in q.items():
+        if v[0].startswith('eq.'): rows = [r for r in rows if str(r.get(k)).lower() == v[0][3:].lower()]
+    if req.method == 'HEAD':
+        return await route.fulfill(status=200, headers={'content-range': f'0-0/{len(rows)}'})
+    if req.method != 'GET': return await route.fulfill(status=200, content_type='application/json', body='[]')
+    one = 'vnd.pgrst.object' in (req.headers.get('accept') or '')
+    return await route.fulfill(status=200, content_type='application/json', headers={'content-range': f'0-{max(len(rows) - 1, 0)}/{len(rows)}'}, body=json.dumps((rows[0] if rows else None) if one else rows))
+
+async def main():
+    import os; os.makedirs(OUT, exist_ok=True)
+    only = sys.argv[2].split(',') if len(sys.argv) > 2 else None
+    bad = []
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        for label, w, h in SIZES:
+            for signed, screens in ((True, SCREENS), (False, PUBLIC)):
+                ctx = await b.new_context(viewport={'width': w, 'height': h}, service_workers='block', locale='he-IL', has_touch=w < 900)
+                await ctx.route(re.compile(r'.*/(rest|auth)/v1/.*'), answer)
+                if signed: await ctx.add_init_script(f"for (const k of ['sb-127-auth-token','sb-localhost-auth-token']) localStorage.setItem(k, {json.dumps(json.dumps(SESSION))})")
+                for name, path in screens:
+                    if only and name not in only: continue
+                    pg = await ctx.new_page(); errs = []
+                    pg.on('console', lambda m, errs=errs: errs.append(m.text) if m.type == 'error' and 'accounts.google' not in m.text and 'ERR_' not in m.text else None)
+                    pg.on('pageerror', lambda e, errs=errs: errs.append(str(e)))
+                    await pg.goto(BASE + path); await pg.wait_for_timeout(900)
+                    m = await pg.evaluate("""() => { const w = innerWidth; const wide = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > w + 1 || r.left < -1) && !e.closest('.scroll-x, [data-scroll-x], table') && getComputedStyle(e).position !== 'fixed' }).slice(0, 3).map(e => e.tagName + '.' + String(e.className).slice(0, 60));
+                      const small = innerWidth < 900 ? [...document.querySelectorAll('a[href], button, select, input:not([type=hidden])')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 40 && !e.closest('table, .tap-auto, p, dd, .text-sm') }).slice(0, 4).map(e => e.tagName + ':' + (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 24) + ':' + Math.round(e.getBoundingClientRect().height)) : [];
+                      return { sw: document.documentElement.scrollWidth, w, wide, small, dir: document.documentElement.dir, text: document.body.innerText.length } }""")
+                    await pg.screenshot(path=f'{OUT}/{name}-{label}.png', full_page=True)
+                    problems = ([f"wider than the screen ({m['sw']}>{m['w']}) {m['wide']}"] if m['sw'] > m['w'] + 1 else []) + ([f"small tap targets {m['small']}"] if m['small'] else []) + ([f'console: {errs[:2]}'] if errs else []) + (['not right to left'] if m['dir'] != 'rtl' else []) + (['empty screen'] if m['text'] < 40 else [])
+                    print(('FAIL' if problems else 'ok  '), f'{name:16}{label:12}', '; '.join(problems))
+                    if problems: bad.append(name)
+                    await pg.close()
+                await ctx.close()
+        await b.close()
+    sys.exit(1 if bad else 0)
+asyncio.run(main())

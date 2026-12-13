@@ -1,0 +1,106 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ChevronRight, Lock, UserX } from 'lucide-react'
+import { supabase, type Team } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { Badge, Card, Empty, PageHeader, Spinner } from '../components/ui'
+import { HelpButton } from '../layouts/AppShell'
+import { ageOf, pct, SQUAD_TONE, type SquadStatus } from '../lib/players'
+import { date, t } from '../i18n'
+
+interface Player { id: string; full_name: string; birth_date: string | null; position: string | null; notes: string | null }
+interface Squad { team_id: string; season_id: string; status: SquadStatus; years_at_club: number | null; minutes_target: number | null; loan_club: string | null }
+interface Guardian { id: string; full_name: string; relation: string | null; phone: string | null }
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="flex items-baseline justify-between gap-4 border-b border-line py-2.5 last:border-0"><dt className="shrink-0 text-sm text-muted">{label}</dt><dd className="min-w-0 text-end font-semibold">{children}</dd></div>
+}
+
+export default function PlayerPage() {
+  const { id } = useParams()
+  const { seasons, can } = useAuth()
+  const seesPrivate = can('private')
+  const [p, setP] = useState<Player | null | undefined>(undefined)
+  const [squads, setSquads] = useState<Squad[]>([])
+  const [teams, setTeams] = useState<Team[]>([])
+  const [ifa, setIfa] = useState<string | null>(null)
+  const [aliases, setAliases] = useState<string[]>([])
+  const [priv, setPriv] = useState<{ id_number: string | null; address: string | null } | null>(null)
+  const [guardians, setGuardians] = useState<Guardian[]>([])
+  useEffect(() => {
+    if (!id) return
+    Promise.all([
+      supabase.from('players').select('id, full_name, birth_date, position, notes').eq('id', id).maybeSingle(),
+      supabase.from('team_players').select('team_id, season_id, status, years_at_club, minutes_target, loan_club').eq('player_id', id),
+      supabase.from('teams').select('*').order('sort'),
+      supabase.from('player_registrations').select('ifa_player_no, season_id').eq('player_id', id),
+      supabase.from('player_aliases').select('alias').eq('player_id', id),
+      seesPrivate ? supabase.from('player_private').select('id_number, address').eq('player_id', id).maybeSingle() : Promise.resolve({ data: null }),
+      seesPrivate ? supabase.from('player_guardians').select('id, full_name, relation, phone').eq('player_id', id) : Promise.resolve({ data: [] }),
+    ]).then(([pl, sq, tm, reg, al, pr, gu]) => {
+      setSquads((sq.data as Squad[]) ?? []); setTeams((tm.data as Team[]) ?? [])
+      setIfa(((reg.data as { ifa_player_no: string | null }[]) ?? []).find(r => r.ifa_player_no)?.ifa_player_no ?? null)
+      setAliases(((al.data as { alias: string }[]) ?? []).map(a => a.alias))
+      setPriv(pr.data as typeof priv); setGuardians((gu.data as Guardian[]) ?? [])
+      setP((pl.data as Player) ?? null)
+    })
+  }, [id, seesPrivate])
+  if (p === undefined) return <Spinner />
+  const back = <Link to="/players" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-text"><ChevronRight size={16} className="ltr:-scale-x-100" />{t('player.back')}</Link>
+  if (!p) return <div>{back}<Card><Empty icon={<UserX size={20} />} title={t('player.notFound')}>{t('player.notFoundHint')}</Empty></Card></div>
+  const age = ageOf(p.birth_date)
+  const teamName = (tid: string) => teams.find(x => x.id === tid)?.name ?? ''
+  const seasonLabel = (sid: string) => seasons.find(x => x.id === sid)?.label ?? ''
+  return (
+    <div>
+      {back}
+      <PageHeader title={p.full_name} description={squads.map(s => teamName(s.team_id)).filter(Boolean).join(' · ') || undefined}
+        actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card className="p-5">
+          <h2 className="mb-1 text-lg font-bold">{t('player.details')}</h2>
+          <dl>
+            <Row label={t('players.born')}><span className="num">{date(p.birth_date) || '–'}</span></Row>
+            <Row label={t('players.age')}><span className="num">{age ?? '–'}</span></Row>
+            <Row label={t('players.ifaNo')}><span className="num">{ifa ?? '–'}</span></Row>
+            {aliases.length > 0 && <Row label={t('player.aliases')}>{aliases.join(' · ')}</Row>}
+          </dl>
+        </Card>
+        <Card className="p-5">
+          <h2 className="mb-1 text-lg font-bold">{t('player.squads')}</h2>
+          {squads.length === 0 ? <p className="py-3 text-muted">{t('squads.none')}</p> : squads.map(s => (
+            <div key={s.team_id + s.season_id} className="border-b border-line py-3 last:border-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold">{teamName(s.team_id)} <span className="font-normal text-muted">· {t('player.season')} <bdi>{seasonLabel(s.season_id)}</bdi></span></div>
+                <Badge tone={SQUAD_TONE[s.status]}>{t(`squad.${s.status}`)}</Badge>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
+                {s.years_at_club != null && <span>{t('players.years')}: <span className="num font-semibold text-text">{s.years_at_club}</span></span>}
+                {s.minutes_target != null && <span>{t('players.minutes')}: <span className="num font-semibold text-text">{pct(s.minutes_target)}</span></span>}
+                {s.loan_club && <span>{t('player.loanClub')}: <span className="font-semibold text-text">{s.loan_club}</span></span>}
+              </div>
+            </div>
+          ))}
+        </Card>
+        {seesPrivate && (
+          <Card className="p-5">
+            <h2 className="flex items-center gap-2 text-lg font-bold"><Lock size={16} className="text-muted" />{t('player.private')}</h2>
+            <p className="mb-1 text-sm text-muted">{t('player.privateHint')}</p>
+            <dl>
+              <Row label={t('player.idNumber')}><span className="num">{priv?.id_number ?? t('player.none')}</span></Row>
+              <Row label={t('player.address')}>{priv?.address ?? t('player.none')}</Row>
+              <Row label={t('player.guardians')}>{guardians.length ? guardians.map(g => <div key={g.id}>{g.full_name}{g.phone && <span className="num ms-2 font-normal text-muted">{g.phone}</span>}</div>) : t('player.none')}</Row>
+            </dl>
+          </Card>
+        )}
+        {can('contracts') && (
+          <Card className="p-5">
+            <h2 className="text-lg font-bold">{t('player.contract')}</h2>
+            <div className="mt-2"><Badge tone="info">{t('common.building')}</Badge></div>
+            <p className="mt-2 text-[15px] text-muted">{t('player.contractSoon')}</p>
+          </Card>
+        )}
+      </div>
+    </div>
+  )
+}

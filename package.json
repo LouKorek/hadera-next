@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "node scripts/check-direction.mjs && tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "bench": "bash scripts/bench/run.sh",
+    "test:sheets": "node supabase/functions/_shared/sheets.test.ts",
+    "test:db": "bash supabase/tests/local/apply.sh"
   },
   "dependencies": {
     "@fontsource-variable/heebo": "^5.2.8",

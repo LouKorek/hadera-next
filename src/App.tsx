@@ -19,6 +19,10 @@ function page<T extends ComponentType>(load: () => Promise<{ default: T }>) {
 }
 const Overview = page(() => import('./pages/Overview'))
 const UsersPage = page(() => import('./pages/Users'))
+const PlayersPage = page(() => import('./pages/Players'))
+const PlayerPage = page(() => import('./pages/Player'))
+const SquadsPage = page(() => import('./pages/Squads'))
+const SettingsPage = page(() => import('./pages/Settings'))
 
 export default function App() {
   const { loading, session, profile, can } = useAuth()
@@ -41,6 +45,10 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<Suspense fallback={<Spinner />}><Overview /></Suspense>} />
         <Route path="users" element={<Need ok={admin}><Suspense fallback={<Spinner />}><UsersPage /></Suspense></Need>} />
+        <Route path="players" element={<Need ok={can('players')}><Suspense fallback={<Spinner />}><PlayersPage /></Suspense></Need>} />
+        <Route path="players/:id" element={<Need ok={can('players')}><Suspense fallback={<Spinner />}><PlayerPage /></Suspense></Need>} />
+        <Route path="squads" element={<Need ok={can('squads')}><Suspense fallback={<Spinner />}><SquadsPage /></Suspense></Need>} />
+        <Route path="settings" element={<Need ok={admin}><Suspense fallback={<Spinner />}><SettingsPage /></Suspense></Need>} />
         {/* every screen of the system has an address from the first day; one that is not built yet says what it will hold */}
         {ALL_ITEMS.filter(i => stateOf(i) !== 'live').map(i => (
           <Route key={i.to} path={i.to.slice(1)} element={<Need ok={(!i.adminOnly || admin) && (!i.area || can(i.area))}><ComingSoon item={i} /></Need>} />
