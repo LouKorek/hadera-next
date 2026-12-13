@@ -11,7 +11,7 @@ type Kind = 'all' | 'sheet' | 'contract' | 'other'
 
 function LoadPanel({ progress, summary, onClose }: { progress: Progress; summary: Summary | null; onClose: () => void }) {
   const running = !summary
-  const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : running ? 8 : 100
+  const pct = !running ? 100 : progress.total ? Math.max(4, Math.round((progress.done / progress.total) * 100)) : 8
   const line = progress.step === 'upload' ? t('load.upload', { done: progress.done, total: progress.total }) : t(`load.${summary ? (summary.fatal ? 'failed' : 'done') : progress.step}` as Key)
   const rows: [Key, number][] = summary ? [['load.sum.files', summary.files], ['load.sum.sent', summary.sent], ['load.sum.rows', summary.rows], ['load.sum.players', summary.players], ['load.sum.linked', summary.linked], ['load.sum.made', summary.made], ['load.sum.unknown', summary.unknown]] : []
   return (
