@@ -1,0 +1,119 @@
+import { Suspense, useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { CircleHelp, LogOut, Menu, X } from 'lucide-react'
+import { NAV, stateOf } from '../lib/nav'
+import { useAuth, isAdmin } from '../lib/auth'
+import { cx, Spinner, useLockScroll } from '../components/ui'
+import { TourProvider, useTour } from '../lib/tour'
+import { TOURS, tourKey } from '../lib/tours'
+import { InstallButton } from '../lib/install'
+import { ThemeButton } from '../lib/theme'
+import { Crest } from '../lib/brand'
+import { t } from '../i18n'
+
+function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
+  const { profile, season, signOut, can } = useAuth()
+  const admin = isAdmin(profile)
+  return (
+    <div className="flex h-full flex-col bg-ink pt-safe text-white">
+      <div className="flex items-center justify-between gap-2 pb-4 pe-3 ps-4 pt-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Crest size={46} className="shrink-0" />
+          <div className="min-w-0">
+            <div className="font-display text-[17px] font-bold leading-tight"><bdi>{t('app.name')}</bdi></div>
+            <div className="truncate text-[12.5px] text-white/60">{t('app.club')}{season && <> · {t('app.season', { s: '' })}<bdi>{season.label}</bdi></>}</div>
+          </div>
+        </div>
+        {onClose && <button onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white" aria-label={t('common.closeMenu')}><X size={20} /></button>}
+      </div>
+
+      <nav data-tour="nav" className="scroll-thin flex-1 overflow-y-auto px-3 pb-4" aria-label={t('common.menu')}>
+        {NAV.map((g, gi) => {
+          const items = g.items.filter(i => (!i.adminOnly || admin) && (!i.area || can(i.area)))
+          if (!items.length) return null
+          return (
+            <div key={gi} className="mt-3 first:mt-0">
+              {g.label && <div className="px-2.5 pb-1 pt-2 text-[12px] font-bold text-white/45">{t(g.label)}</div>}
+              {items.map(i => {
+                const state = stateOf(i)
+                const Icon = i.icon
+                return (
+                  <NavLink key={i.to} to={i.to} end={i.to === '/'} onClick={onNavigate}
+                    className={({ isActive }) => cx('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14.5px] transition-colors',
+                      isActive ? 'bg-brand font-bold text-white' : state === 'soon' ? 'text-white/50 hover:bg-white/5 hover:text-white/80' : 'text-white/85 hover:bg-white/10 hover:text-white')}>
+                    <Icon size={17} className="shrink-0 opacity-80" />
+                    <span className="min-w-0 flex-1 truncate">{t(i.label)}</span>
+                    {state !== 'live' && <span className={cx('tap-auto shrink-0 rounded-full border px-2 text-[11.5px] leading-5', state === 'building' ? 'border-white/35 text-white/80' : 'border-white/15 text-white/50')}>{t(state === 'building' ? 'common.building' : 'common.soon')}</span>}
+                  </NavLink>
+                )
+              })}
+            </div>
+          )
+        })}
+      </nav>
+
+      <div className="border-t border-white/10 px-3 pb-[max(.75rem,var(--safe-bottom))] pt-3">
+        <InstallButton className="mb-2" />
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1 px-1">
+            <div className="truncate text-sm font-semibold">{profile?.full_name || profile?.username}</div>
+            <div className="truncate text-xs text-white/55">{profile && t(`role.${profile.role}`)}</div>
+          </div>
+          <ThemeButton className="flex h-10 w-10 items-center justify-center" />
+          <button onClick={signOut} title={t('common.signOut')} aria-label={t('common.signOut')} className="flex h-10 w-10 items-center justify-center rounded-md text-white/60 hover:bg-white/10 hover:text-white"><LogOut size={17} className="rtl:-scale-x-100" /></button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The "?" of every screen: plays the screen's tour again. */
+export function HelpButton({ className }: { className?: string }) {
+  const { hasTour, start } = useTour()
+  if (!hasTour) return null
+  return <button data-tour="help" onClick={() => start()} title={t('common.help')} aria-label={t('common.help')} className={cx('flex h-10 w-10 items-center justify-center rounded-lg', className)}><CircleHelp size={19} /></button>
+}
+
+export default function AppShell() {
+  const { profile } = useAuth()
+  const { pathname } = useLocation()
+  const [open, setOpen] = useState(false)
+  useLockScroll(open)
+  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => {
+    if (!open) return
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [open])
+  return (
+    <TourProvider tours={TOURS} screen={tourKey(pathname)} seen={profile?.tours_seen ?? []}>
+      <div className="min-h-full">
+        {/* the menu sits at the start side: on the right when the page is right to left */}
+        <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 lg:block"><Sidebar /></aside>
+
+        <header className="sticky top-0 z-30 flex items-center justify-between bg-ink px-2 pb-1.5 pt-[max(.375rem,var(--safe-top))] text-white lg:hidden">
+          <div className="flex items-center gap-1">
+            <button onClick={() => setOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-white/10" aria-label={t('common.menu')}><Menu size={21} /></button>
+            <Crest size={32} />
+            <div className="ps-1 font-display text-[16px] font-bold"><bdi>{t('app.name')}</bdi></div>
+          </div>
+          <div className="flex items-center">
+            <HelpButton className="text-white/80 hover:bg-white/10 hover:text-white" />
+            <ThemeButton className="flex h-10 w-10 items-center justify-center" />
+          </div>
+        </header>
+
+        {open && (
+          <div className="fixed inset-0 z-40 flex bg-ink/60 lg:hidden" onMouseDown={e => { if (e.target === e.currentTarget) setOpen(false) }}>
+            <div className="h-full w-[min(20rem,86vw)] shadow-2xl"><Sidebar onNavigate={() => setOpen(false)} onClose={() => setOpen(false)} /></div>
+          </div>
+        )}
+
+        <main className="mx-auto max-w-[1240px] px-4 pb-[max(2.5rem,var(--safe-bottom))] pt-5 sm:px-7 sm:pt-7 lg:ms-64 lg:max-w-none lg:px-9">
+          <Suspense fallback={<Spinner />}><Outlet /></Suspense>
+        </main>
+      </div>
+    </TourProvider>
+  )
+}

@@ -1,0 +1,53 @@
+import { lazy, Suspense, type ComponentType } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useAuth, isAdmin } from './lib/auth'
+import { Spinner } from './components/ui'
+import AppShell from './layouts/AppShell'
+import { LoginPage, PendingPage, WelcomePage } from './pages/auth'
+import { ComingSoon, Need } from './pages/misc'
+import { ALL_ITEMS, stateOf } from './lib/nav'
+
+// After a new deploy, a tab that was already open asks for page files that no longer exist.
+// Reload once to pick up the new version instead of showing a blank screen.
+function page<T extends ComponentType>(load: () => Promise<{ default: T }>) {
+  return lazy(() => load().catch(err => {
+    let reloaded = false
+    try { reloaded = sessionStorage.getItem('haderanext.reloaded') === '1'; sessionStorage.setItem('haderanext.reloaded', '1') } catch { /* storage blocked */ }
+    if (!reloaded) { window.location.reload(); return new Promise<{ default: T }>(() => {}) }
+    throw err
+  }))
+}
+const Overview = page(() => import('./pages/Overview'))
+const UsersPage = page(() => import('./pages/Users'))
+
+export default function App() {
+  const { loading, session, profile, can } = useAuth()
+  const { pathname } = useLocation()
+
+  // An invite link works before sign-in (and for someone signed in as another user).
+  if (pathname.startsWith('/welcome/')) return <Routes><Route path="/welcome/:token" element={<WelcomePage />} /></Routes>
+  if (loading) return <Spinner />
+  if (!session) return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="*" element={<Navigate to="/login" replace />} />
+    </Routes>
+  )
+  if (!profile || profile.status !== 'active') return <PendingPage />
+
+  const admin = isAdmin(profile)
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<Suspense fallback={<Spinner />}><Overview /></Suspense>} />
+        <Route path="users" element={<Need ok={admin}><Suspense fallback={<Spinner />}><UsersPage /></Suspense></Need>} />
+        {/* every screen of the system has an address from the first day; one that is not built yet says what it will hold */}
+        {ALL_ITEMS.filter(i => stateOf(i) !== 'live').map(i => (
+          <Route key={i.to} path={i.to.slice(1)} element={<Need ok={(!i.adminOnly || admin) && (!i.area || can(i.area))}><ComingSoon item={i} /></Need>} />
+        ))}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+      <Route path="/login" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}

@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Heebo Variable", "Arial Hebrew", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Rubik Variable", "Heebo Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Hapoel Hadera: the red and white of the crest, on charcoal */
+  --color-brand: #d71920;
+  --color-brand-dark: #a3131a;
+  --color-brand-soft: #fde3e4;
+  --color-ink: #16181a;
+  --color-ink-2: #1f2224;
+  --color-ink-3: #2a2e31;
+
+  /* surfaces and text */
+  --color-paper: #f5f3f1;
+  --color-card: #ffffff;
+  --color-line: #e6e2de;
+  --color-line-2: #cbc6c1;
+  --color-text: #16181a;
+  --color-muted: #5f5b57;
+  --color-faint: #8f8a85;
+
+  /* signal colours: meaning only, never brand. Danger is a dark wine and always comes with a word,
+     so it is never mistaken for the club's red. */
+  --color-good: #17663d;
+  --color-good-soft: #e3f3ea;
+  --color-warn: #8a5200;
+  --color-warn-soft: #fbefd9;
+  --color-info: #1b5494;
+  --color-info-soft: #e4eef9;
+  --color-danger: #8e1218;
+  --color-danger-soft: #f8e4e5;
+}
+
+/* Night: the same tokens, darker surfaces. Chosen per device (lib/theme), the device setting decides until then. */
+:root[data-theme="dark"] {
+  --color-paper: #101213;
+  --color-card: #1a1d1f;
+  --color-line: #2a2e31;
+  --color-line-2: #3d4347;
+  --color-text: #f3f1ee;
+  --color-muted: #aaa59f;
+  --color-faint: #726d68;
+  --color-black: #ffffff;          /* bg-black/5 fills turn into soft white fills */
+  --color-brand-dark: #ff8286;
+  --color-brand-soft: #4a1114;
+  --color-good: #63c897; --color-good-soft: #10301f;
+  --color-warn: #e6ad45; --color-warn-soft: #3a2a05;
+  --color-info: #76ace6; --color-info-soft: #12263b;
+  --color-danger: #f28a8f; --color-danger-soft: #3d1416;
+}
+
+html, body, #root { height: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  -webkit-tap-highlight-color: transparent;
+  background: var(--color-paper);
+  color: var(--color-text);
+  transition: background-color .2s ease, color .2s ease;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  font-size: 15.5px;
+}
+
+/* a number, a sum, a date or a Latin name inside Hebrew keeps its own order and never jumps to the other side */
+.num, bdi { unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+
+.label-caps { font-weight: 700; font-size: 12.5px; }
+
+::selection { background: var(--color-brand); color: #fff; }
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: rgba(127,127,127,.35); border-radius: 3px; }
+
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff; }
+  aside, header, nav, .no-print { display: none !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  main, main * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* ── Every device ─────────────────────────────────────────────────────────────────────────────────────────────
+   The rules below are the one place that decides how the system feels under a finger (the approach of Tony Next,
+   written for both directions). They sit outside the Tailwind layers on purpose: an unlayered rule wins over a
+   utility class, so a screen cannot opt out by accident. A control that must stay small says so with "tap-auto". */
+
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); }
+.pt-safe { padding-top: var(--safe-top); }
+.pb-safe { padding-bottom: var(--safe-bottom); }
+.px-safe { padding-left: var(--safe-left); padding-right: var(--safe-right); }
+
+fieldset { min-width: 0; }
+button, a, select, summary, label, [role="button"], input { touch-action: manipulation; }
+html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
+
+@media (pointer: coarse) {
+  /* a finger needs 40px; the main buttons and the fields of a form get 44 */
+  button, [role="button"], summary, select,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]) { min-height: 40px; }
+  button, [role="button"] { min-width: 40px; }
+  .h-10:is(button, input, select, a), select.h-10, textarea { min-height: 44px; }
+  /* iPhone zooms the whole page into a field whose text is smaller than 16px */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px; }
+  input[type="checkbox"], input[type="radio"] { width: 24px; height: 24px; flex-shrink: 0; }
+  a[class~="inline-flex"], a[class~="flex"] { min-height: 40px; min-width: 40px; align-items: center; }
+  .text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: 12px; }
+  .tap-row { min-height: 44px; }
+  .tap-auto, .tap-auto:is(button, [role="button"]) { min-height: 0; min-width: 0; }
+}
+
+/* A wide table scrolls sideways inside its own frame. The frame fades at the edge that hides more, and on a phone
+   the first column (the name) stays in place while the rest moves. "start" and "end" follow the page's direction. */
+.scroll-x { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; --fade-end: left; --fade-start: right; }
+:dir(ltr) > .scroll-x, .scroll-x:dir(ltr) { --fade-end: right; --fade-start: left; }
+.scroll-x[data-more~="end"] { -webkit-mask-image: linear-gradient(to var(--fade-end), #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to var(--fade-end), #000 calc(100% - 36px), transparent); }
+.scroll-x[data-more="start"]:not([data-pin]) { -webkit-mask-image: linear-gradient(to var(--fade-start), #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to var(--fade-start), #000 calc(100% - 36px), transparent); }
+.scroll-x[data-more="start end"]:not([data-pin]) { -webkit-mask-image: linear-gradient(to var(--fade-end), transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to var(--fade-end), transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+@layer base {
+  .grid > * { min-width: 0; }
+  @media (max-width: 639px) {
+    .scroll-x[data-pin] > table > * > tr > :first-child {
+      position: sticky; inset-inline-start: 0; z-index: 2; max-width: 46vw; white-space: normal; overflow-wrap: break-word;
+      background-color: var(--color-card);
+      background-image: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent));
+    }
+    .scroll-x[data-pin] > table > thead > tr > :first-child { background-color: var(--color-paper); z-index: 3; }
+    .scroll-x[data-pin][data-more~="start"] > table > * > tr > :first-child { box-shadow: 0 0 10px -2px rgba(0, 0, 0, .28); }
+  }
+}
+
+select option, select optgroup { color: var(--color-text); background: var(--color-card); }
