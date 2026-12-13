@@ -2,7 +2,7 @@ import type { TourMap } from './tour'
 
 /** Which tour belongs to the screen at this address. */
 export function tourKey(path: string): string | null {
-  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts' }
+  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities' }
   if (path === '/contracts/drafts') return 'contract-drafts'
   if (path.startsWith('/contracts/drafts/')) return 'contract-draft'
   return map[path] ?? (path.startsWith('/players/') ? 'player' : path.startsWith('/contracts/') ? 'contract' : null)
@@ -33,6 +33,19 @@ export const TOURS: TourMap = {
   documents: [{ target: 'page-header', title: 'tour.docs.1.t', body: 'tour.docs.1.b' }],
   contracts: [{ target: 'page-header', title: 'tour.contracts.1.t', body: 'tour.contracts.1.b' }, { target: 'contracts-filters', title: 'tour.contracts.2.t', body: 'tour.contracts.2.b' }],
   contract: [{ target: 'page-header', title: 'tour.contract.1.t', body: 'tour.contract.1.b' }],
+  payments: [
+    { target: 'page-header', title: 'tour.payments.1.t', body: 'tour.payments.1.b' },
+    { target: 'pay-stats', title: 'tour.payments.2.t', body: 'tour.payments.2.b' },
+    { target: 'pay-filters', title: 'tour.payments.3.t', body: 'tour.payments.3.b' },
+    { target: 'pay-table', title: 'tour.payments.4.t', body: 'tour.payments.4.b' },
+    { target: 'pay-legend', title: 'tour.payments.5.t', body: 'tour.payments.5.b' },
+  ],
+  liabilities: [
+    { target: 'liab-stats', title: 'tour.liabilities.1.t', body: 'tour.liabilities.1.b' },
+    { target: 'liab-chart', title: 'tour.liabilities.2.t', body: 'tour.liabilities.2.b' },
+    { target: 'liab-table', title: 'tour.liabilities.3.t', body: 'tour.liabilities.3.b' },
+    { target: 'liab-teams', title: 'tour.liabilities.4.t', body: 'tour.liabilities.4.b' },
+  ],
   'contract-drafts': [
     { target: 'page-header', title: 'tour.cdr.1.t', body: 'tour.cdr.1.b' },
     { target: 'page-actions', title: 'tour.cdr.2.t', body: 'tour.cdr.2.b' },

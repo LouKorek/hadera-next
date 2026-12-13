@@ -9,7 +9,7 @@ interface SheetJS { read(data: ArrayBuffer, opts: { cellDates: boolean }): { She
 
 export type Step = 'register' | 'upload' | 'sheets' | 'link' | 'done' | 'failed'
 export interface Progress { step: Step; done: number; total: number }
-export interface Summary { files: number; sent: number; rows: number; players: number; linked: number; made: number; unknown: number; errors: string[]; fatal?: string }
+export interface Summary { files: number; sent: number; rows: number; players: number; linked: number; made: number; unknown: number; payments: number; errors: string[]; fatal?: string }
 interface Reg { id: string; path: string; kind: 'sheet' | 'contract' | 'other'; upload: boolean; storage_path: string }
 
 const MIME: Record<string, string> = { pdf: 'application/pdf', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
@@ -27,7 +27,7 @@ async function pool<T>(items: T[], size: number, work: (item: T) => Promise<void
 }
 
 export async function loadFolder(list: File[], opts: { root: string | null; teams: string[]; seasonStartYear: number; onProgress: (p: Progress) => void }): Promise<Summary> {
-  const sum: Summary = { files: 0, sent: 0, rows: 0, players: 0, linked: 0, made: 0, unknown: 0, errors: [] }
+  const sum: Summary = { files: 0, sent: 0, rows: 0, players: 0, linked: 0, made: 0, unknown: 0, payments: 0, errors: [] }
   const items = list.map(f => ({ f, path: relPath(f, opts.root) })).filter(x => x.path && !x.path.split('/').some(s => s.startsWith('.') || s.startsWith('~$') || s === 'desktop.ini' || s === 'Thumbs.db'))
   if (!items.length) return { ...sum, fatal: 'load.noFiles' }
   const byPath = new Map(items.map(x => [x.path, x.f]))
@@ -81,6 +81,9 @@ export async function loadFolder(list: File[], opts: { root: string | null; team
   if (!link.error) { const l = link.data as { linked: number; made: number; unknown: number }; sum.linked = l.linked; sum.made = l.made; sum.unknown = l.unknown; sum.players += l.made }
   // the contracts follow what was just loaded; a field a person decided stays as decided
   await supabase.rpc('contracts_build')
+  // then the payments: the sheets' paid marks become payments (a payment a person recorded stays)
+  const pay = await supabase.rpc('payments_build')
+  if (!pay.error) sum.payments = (pay.data as { payments: number } | null)?.payments ?? 0
   return finish(reg.run_id, sum, sheets.length)
 }
 

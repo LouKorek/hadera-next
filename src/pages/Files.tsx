@@ -13,7 +13,7 @@ function LoadPanel({ progress, summary, onClose }: { progress: Progress; summary
   const running = !summary
   const pct = !running ? 100 : progress.total ? Math.max(4, Math.round((progress.done / progress.total) * 100)) : 8
   const line = progress.step === 'upload' ? t('load.upload', { done: progress.done, total: progress.total }) : t(`load.${summary ? (summary.fatal ? 'failed' : 'done') : progress.step}` as Key)
-  const rows: [Key, number][] = summary ? [['load.sum.files', summary.files], ['load.sum.sent', summary.sent], ['load.sum.rows', summary.rows], ['load.sum.players', summary.players], ['load.sum.linked', summary.linked], ['load.sum.made', summary.made], ['load.sum.unknown', summary.unknown]] : []
+  const rows: [Key, number][] = summary ? [['load.sum.files', summary.files], ['load.sum.sent', summary.sent], ['load.sum.rows', summary.rows], ['load.sum.players', summary.players], ['load.sum.linked', summary.linked], ['load.sum.made', summary.made], ['load.sum.unknown', summary.unknown], ['load.sum.payments', summary.payments]] : []
   return (
     <Modal open onClose={() => { if (!running) onClose() }} title={t('load.title')} footer={<Button variant="primary" disabled={running} onClick={onClose}>{t('common.close')}</Button>}>
       <div className="font-bold">{line}</div>

@@ -137,3 +137,6 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 }
 
 select option, select optgroup { color: var(--color-text); background: var(--color-card); }
+
+/* a bar of the chart for a month whose pay is not due yet: stripes, so it reads as planned and not as owed */
+.bar-future { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-text) 45%, transparent) 0 4px, color-mix(in srgb, var(--color-text) 18%, transparent) 4px 8px); }

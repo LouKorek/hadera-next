@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeftRight, ChevronRight, FilePen, Lock, Pencil, UserX } from 'lucide-react'
+import { ArrowLeftRight, Banknote, ChevronRight, FilePen, FileSignature, Lock, Pencil, UserX } from 'lucide-react'
 import { supabase, type Team } from '../lib/supabase'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Spinner } from '../components/ui'
@@ -46,7 +46,7 @@ function NameEditor({ p, onClose, onSaved }: { p: Player; onClose: () => void; o
 
 export default function PlayerPage() {
   const { id } = useParams()
-  const { seasons, can, profile } = useAuth()
+  const { seasons, season, can, profile } = useAuth()
   const admin = isAdmin(profile)
   const navigate = useNavigate()
   const [editName, setEditName] = useState(false)
@@ -58,6 +58,8 @@ export default function PlayerPage() {
   const [aliases, setAliases] = useState<string[]>([])
   const [priv, setPriv] = useState<{ id_number: string | null; address: string | null } | null>(null)
   const [guardians, setGuardians] = useState<Guardian[]>([])
+  const [contractId, setContractId] = useState<string | null>(null)
+  const seesContracts = can('contracts'), seesPay = can('payments')
   useEffect(() => {
     if (!id) return
     Promise.all([
@@ -68,14 +70,16 @@ export default function PlayerPage() {
       supabase.from('player_aliases').select('alias').eq('player_id', id),
       seesPrivate ? supabase.from('player_private').select('id_number, address').eq('player_id', id).maybeSingle() : Promise.resolve({ data: null }),
       seesPrivate ? supabase.from('player_guardians').select('id, full_name, relation, phone').eq('player_id', id) : Promise.resolve({ data: [] }),
-    ]).then(([pl, sq, tm, reg, al, pr, gu]) => {
+      seesContracts && season ? supabase.from('contracts').select('id').eq('player_id', id).eq('season_id', season.id).limit(1) : Promise.resolve({ data: [] }),
+    ]).then(([pl, sq, tm, reg, al, pr, gu, ct]) => {
+      setContractId(((ct.data as { id: string }[] | null) ?? [])[0]?.id ?? null)
       setSquads((sq.data as Squad[]) ?? []); setTeams((tm.data as Team[]) ?? [])
       setIfa(((reg.data as { ifa_player_no: string | null }[]) ?? []).find(r => r.ifa_player_no)?.ifa_player_no ?? null)
       setAliases(((al.data as { alias: string }[]) ?? []).map(a => a.alias))
       setPriv(pr.data as typeof priv); setGuardians((gu.data as Guardian[]) ?? [])
       setP((pl.data as Player) ?? null)
     })
-  }, [id, seesPrivate])
+  }, [id, seesPrivate, seesContracts, season])
   if (p === undefined) return <Spinner />
   const back = <Link to="/players" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-text"><ChevronRight size={16} className="ltr:-scale-x-100" />{t('player.back')}</Link>
   if (!p) return <div>{back}<Card><Empty icon={<UserX size={20} />} title={t('player.notFound')}>{t('player.notFoundHint')}</Empty></Card></div>
@@ -126,11 +130,14 @@ export default function PlayerPage() {
             </dl>
           </Card>
         )}
-        {can('contracts') && (
-          <Card className="p-5">
+        {(seesContracts || seesPay) && (
+          <Card data-tour="player-money" className="p-5">
             <h2 className="text-lg font-bold">{t('player.contract')}</h2>
-            <div className="mt-2"><Badge tone="info">{t('common.building')}</Badge></div>
-            <p className="mt-2 text-[15px] text-muted">{t('player.contractSoon')}</p>
+            {seesContracts && !contractId && <p className="mt-2 text-[15px] text-muted">{t('player.noContract')}</p>}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {seesContracts && contractId && <Link to={`/contracts/${contractId}`} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line-2 px-4 text-sm font-semibold hover:border-text/40"><FileSignature size={16} />{t('player.toContract')}</Link>}
+              {seesPay && <Link to={`/payments?player=${p.id}`} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line-2 px-4 text-sm font-semibold hover:border-text/40"><Banknote size={16} />{t('player.toPayments')}</Link>}
+            </div>
           </Card>
         )}
       </div>

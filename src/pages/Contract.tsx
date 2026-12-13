@@ -7,7 +7,9 @@ import { Alert, Badge, Button, Card, DateInput, Empty, Field, Input, Modal, Page
 import { HelpButton } from '../layouts/AppShell'
 import { fieldName, nis, showField, STATE_TONE, yesNo, type ContractRow } from '../lib/contracts'
 import { FILE_COLS, fileSize, type FileRow } from '../lib/load'
-import { date, t, tErr, type Key } from '../i18n'
+import { BalanceBadge, MonthStrip } from '../components/PayCell'
+import { cellOf, seasonMonths, todayIso, type PayRow } from '../lib/payments'
+import { date, money, t, tErr, type Key } from '../i18n'
 
 interface Claim { id: string; field: string; source: 'manual' | 'sheet' | 'document'; origin: string; value: string | null }
 interface Change { id: number; field: string; old_value: string | null; new_value: string | null; source: string; at: string }
@@ -78,19 +80,23 @@ export default function ContractPage() {
   const [files, setFiles] = useState<FileRow[]>([])
   const [edit, setEdit] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [pay, setPay] = useState<PayRow | null>(null)
+  const seesPay = can('payments')
   const load = useCallback(async () => {
     if (!id || !season) return
-    const [list, row, cl, lg] = await Promise.all([
+    const [list, row, cl, lg, pt] = await Promise.all([
       supabase.rpc('contracts_list', { p_season: season.id }),
       supabase.from('contracts').select('terms_text').eq('id', id).maybeSingle(),
       supabase.from('contract_claims').select('id, field, source, origin, value').eq('contract_id', id).order('field'),
       supabase.from('change_log').select('id, field, old_value, new_value, source, at').eq('contract_id', id).order('at', { ascending: false }).limit(100),
+      seesPay ? supabase.rpc('payments_table', { p_season: season.id }) : Promise.resolve({ data: [] }),
     ])
     const me = ((list.data as ContractRow[]) ?? []).find(x => x.id === id) ?? null
     setTerms((row.data as { terms_text: string | null } | null)?.terms_text ?? ''); setClaims((cl.data as Claim[]) ?? []); setLog((lg.data as Change[]) ?? [])
     if (me) { const f = await supabase.from('files').select(FILE_COLS).eq('player_id', me.player_id).eq('kind', 'contract').is('removed_at', null).order('path'); setFiles((f.data as FileRow[]) ?? []) }
+    setPay(me ? ((pt.data as PayRow[]) ?? []).find(x => x.player_id === me.player_id) ?? null : null)
     setC(me)
-  }, [id, season])
+  }, [id, season, seesPay])
   useEffect(() => { load() }, [load])
   async function open(r: FileRow) {
     setErr(null)
@@ -147,6 +153,24 @@ export default function ContractPage() {
           ))}
         </Card>
       </div>
+      {seesPay && (
+        <Card data-tour="contract-pay" className="mt-5 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">{t('nav.payments')}</h2>
+            <Link to={`/payments?player=${c.player_id}`} className="tap-auto text-sm font-semibold text-brand hover:underline">{t('pay.toAll')}</Link>
+          </div>
+          {!pay || seasonMonths([pay]).length === 0 ? <p className="mt-2 text-muted">{t('pay.cardEmpty')}</p> : (
+            <>
+              <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-[15px]">
+                <span>{t('pay.paid')} <bdi className="num font-bold">{money(pay.paid_agorot)}</bdi></span>
+                <span>{t('pay.stat.due')} <bdi className="num font-bold">{money(pay.due_to_date_agorot)}</bdi></span>
+                <span className="inline-flex items-center gap-2">{t('pay.balance')} <BalanceBadge row={pay} /></span>
+              </div>
+              <MonthStrip months={seasonMonths([pay])} cells={mo => cellOf(pay, mo)} today={todayIso()} />
+            </>
+          )}
+        </Card>
+      )}
       <Card className="mt-5 p-5">
         <h2 className="text-lg font-bold">{t('contract.sources')}</h2>
         <p className="mb-3 mt-1 max-w-3xl text-sm text-muted">{t('contract.sourcesHint')}</p>

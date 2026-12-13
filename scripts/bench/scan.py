@@ -25,7 +25,7 @@ SQUAD = [{'player_id': uid(1000 + i), 'name_check': i % 9 == 0, 'full_name': f'{
           'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
           'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
 PROFILE = {'id': U, 'username': 'bench', 'full_name': 'משתמש בדיקה', 'phone': None, 'role': 'owner', 'status': 'active', 'lang': 'he', 'org_id': uid(1), 'project_id': P,
-           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft'], 'invite_expires_at': None,
+           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities'], 'invite_expires_at': None,
            'invite_accepted_at': '2026-12-01T10:00:00Z', 'approved_at': '2026-12-01T10:00:00Z', 'last_seen_at': '2026-12-13T09:00:00Z', 'created_at': '2026-12-01T10:00:00Z'}
 USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role=r, status=s, last_seen_at=ls, invite_accepted_at=ia)
                      for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
@@ -57,7 +57,7 @@ CONTRACTS = [{'id': uid(6000 + i), 'player_id': r['player_id'], 'full_name': r['
               'monthly_agorot': None if i % 5 == 4 else [150000, 175000, 80000, 0, 250000][i % 5], 'pay_months': None if i % 5 == 4 else 10, 'season_total_agorot': None if i % 5 == 4 else [1500000, 1750000, 800000, 0, 2500000][i % 5],
               'documents': [1, 0, 2, 0, 1][i % 5], 'disagreements': 2 if i in (1, 6) else 0, 'state': CST[i % len(CST)]} for i, r in enumerate(SQUAD[:16])]
 C1 = CONTRACTS[1]
-TABLES.update({'contracts': [{'id': C1['id'], 'terms_text': 'פטור ממיסי מועדון. מענק של 2,000 ₪ על עלייה לפלייאוף.'}],
+TABLES.update({'contracts': [{'id': c['id'], 'player_id': c['player_id'], 'season_id': S, 'terms_text': 'פטור ממיסי מועדון. מענק של 2,000 ₪ על עלייה לפלייאוף.' if c is C1 else None} for c in CONTRACTS],
     'contract_claims': [{'id': uid(6500 + i), 'contract_id': C1['id'], 'field': f, 'source': src, 'origin': o, 'value': v} for i, (f, src, o, v) in enumerate([
         ('monthly_agorot', 'sheet', 'רשימות שחקנים לדוגמה 2026-27.xls · נוער', '1500'), ('monthly_agorot', 'sheet', 'משכורות לדוגמה.xls · שחקנים', '1750'), ('monthly_agorot', 'manual', '', '175000'),
         ('season_total_agorot', 'sheet', 'רשימות שחקנים לדוגמה 2026-27.xls · נוער', '15000'), ('season_total_agorot', 'sheet', 'משכורות לדוגמה.xls · שחקנים', '17500'),
@@ -83,7 +83,47 @@ DRAFTS = [
      'data': dict(D_YOUTH, player_name=SQUAD[2]['full_name'])},
 ]
 TABLES['contract_drafts'] = DRAFTS
+# the pay table of the season (invented sums): pay months August to May, each due on the 9th of the next month.
+# Months due before today are past; the bench runs on the real date, so in December 2026 August to November are past.
+import datetime
+TODAY = datetime.date.today().isoformat()
+PAY_MONTHS = [f'{2026 + (m < 7)}-{m:02d}-01' for m in (8, 9, 10, 11, 12, 1, 2, 3, 4, 5)]
+def due_on(mo): y, m = int(mo[:4]), int(mo[5:7]); return f'{y + (m == 12)}-{m % 12 + 1:02d}-09'
+PAST = [due_on(mo) <= TODAY for mo in PAY_MONTHS]
+def sheet(a): return {'sheet': a}
+def rec(*amounts, sheet_a=None, note=None): return {'rows': list(amounts), 'sheet': sheet_a, 'note': note}
+# per player: (monthly due in agorot or None, {month index: what was paid})
+PLANS = [
+    (150000, {0: sheet(150000), 1: rec(140000, sheet_a=150000, note='הועבר בהעברה בנקאית'), 2: sheet(150000), 3: sheet(150000)}),   # a month where the sheet and the record differ
+    (175000, {0: sheet(175000), 1: sheet(175000), 2: sheet(175000), 3: rec(175000), 4: rec(50000, note='מקדמה')}),                    # partly paid ahead of time
+    (80000, {}),                                                                                                                      # due and nothing paid
+    (None, {0: sheet(60000), 1: sheet(60000), 2: sheet(60000)}),                                                                      # paid with no contract sum
+    (250000, {0: sheet(250000), 1: sheet(250000), 2: sheet(300000), 3: sheet(250000)}),                                               # one month paid beyond
+    (120000, {0: sheet(120000), 1: sheet(120000), 2: sheet(120000), 3: sheet(60000)}),                                                # partly paid and late
+    (100000, {0: sheet(100000), 1: sheet(100000), 2: sheet(100000), 3: sheet(100000)}),                                               # all paid so far
+    (90000, {0: sheet(90000), 2: sheet(90000)}),                                                                                      # one month skipped
+    (200000, {0: sheet(200000), 1: sheet(200000), 2: rec(100000, 100000), 3: sheet(200000)}),                                         # paid in two parts
+    (60000, {0: sheet(60000), 1: sheet(60000), 2: sheet(60000), 3: sheet(60000), 4: sheet(60000)}),                                   # paid ahead in full
+    (130000, {0: sheet(130000), 1: sheet(130000), 2: sheet(130000), 3: rec(130000, sheet_a=130000)}),                                 # sheet and record agree
+    (110000, {0: sheet(110000), 1: sheet(110000), 3: sheet(55000)}),
+]
+PAY_PLAYERS = [r for i, r in enumerate(SQUAD) if i % 4 != 3][:len(PLANS)]   # three teams
+PAY = []
+for n, (r, (monthly, paid)) in enumerate(zip(PAY_PLAYERS, PLANS)):
+    months = []
+    for i, mo in enumerate(PAY_MONTHS):
+        x = paid.get(i, {})
+        rows = [{'id': uid(30000 + n * 100 + i * 10 + k), 'amount': a, 'paid_on': f'{mo[:8]}2{k}', 'note': x.get('note')} for k, a in enumerate(x.get('rows', []))]
+        manual = sum(e['amount'] for e in rows) if rows else None
+        sh = x.get('sheet')
+        if monthly is None and manual is None and sh is None: continue
+        months.append({'month': mo, 'due': monthly, 'due_on': due_on(mo) if monthly else None, 'paid': manual if manual is not None else sh, 'sheet': sh, 'manual': manual, 'rows': rows})
+    due = sum(m['due'] or 0 for m in months)
+    PAY.append({'player_id': r['player_id'], 'full_name': r['full_name'], 'last_name': r['full_name'].split(' ', 1)[1], 'team_name': r['team_name'], 'contract_id': None,
+                'monthly_agorot': monthly, 'pay_months': 10 if monthly else None, 'season_due_agorot': due,
+                'due_to_date_agorot': sum(m['due'] or 0 for m in months if m['due_on'] and m['due_on'] <= TODAY), 'paid_agorot': sum(m['paid'] or 0 for m in months), 'months': months})
 RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
+       'payments_table': PAY, 'payment_add': uid(39999), 'payment_delete': None, 'payments_build': {'payments': 37},
        'contract_draft_save': {'id': uid(5001), 'seq': 1, 'title': DRAFTS[0]['title']}, 'contract_draft_issue': None, 'contract_draft_delete': None,
        'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'}}
 def jwt():
@@ -93,7 +133,7 @@ AUTH_USER = {'id': U, 'aud': 'authenticated', 'role': 'authenticated', 'email': 
 SESSION = {'access_token': jwt(), 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(time.time()) + 86400 * 30, 'refresh_token': 'bench', 'user': AUTH_USER}
 SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('player', f"/players/{P0['player_id']}"), ('squads', '/squads'), ('settings', '/settings'),
            ('files', '/files'), ('sync', '/sync'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('contract-drafts', '/contracts/drafts'), ('contract-draft', f"/contracts/drafts/{uid(5001)}"),
-           ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('soon-payments', '/payments'), ('soon-attendance', '/attendance')]
+           ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('payments', '/payments'), ('liabilities', '/liabilities'), ('soon-deadlines', '/deadlines'), ('soon-attendance', '/attendance')]
 PUBLIC = [('login', '/login'), ('welcome', '/welcome/bench-token')]
 
 async def answer(route):
