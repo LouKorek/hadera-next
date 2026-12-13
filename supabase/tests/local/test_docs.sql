@@ -132,6 +132,11 @@ begin
   perform pg_temp.ok('the change is logged as coming from the document', exists (select 1 from public.change_log where contract_id = v_c and field = 'monthly_agorot' and source = 'document' and new_value = '200000'));
   perform public.contracts_build();
   perform pg_temp.ok('loading the sheets again keeps the document''s value', (select monthly_agorot from public.contracts where id = v_c) = 200000);
+  perform pg_temp.ok('the queue says which file decides values', (select binding from public.doc_queue() where file_id = f1) and not (select binding from public.doc_queue() where file_id = f2));
+  perform public.review_decide((select ri.id from public.review_items ri where ri.kind = 'sheet_vs_doc' and ri.contract_id = v_c and ri.data->>'field' = 'season_total_agorot'), 'accept', null, null);
+  perform pg_temp.ok('keeping the signed contract''s value there is a person''s decision too', (select season_total_agorot from public.contracts where id = v_c) = 2000000
+    and exists (select 1 from public.contract_claims where contract_id = v_c and field = 'season_total_agorot' and source = 'manual'));
+  delete from public.contract_claims where contract_id = v_c and field = 'season_total_agorot' and source = 'manual';
   perform public.review_decide((select ri.id from public.review_items ri where ri.kind = 'sheet_vs_doc' and ri.contract_id = v_c and ri.data->>'field' = 'monthly_agorot'), 'accept', '1500', null);
   perform pg_temp.ok('choosing the sheet''s value in the review list makes it a person''s decision', (select monthly_agorot from public.contracts where id = v_c) = 150000
     and exists (select 1 from public.contract_claims where contract_id = v_c and field = 'monthly_agorot' and source = 'manual'));

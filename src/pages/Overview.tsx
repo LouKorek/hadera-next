@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
-import { Check } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Check, ListChecks } from 'lucide-react'
 import { supabase, type Department, type Team } from '../lib/supabase'
 import { useAuth, isAdmin } from '../lib/auth'
-import { Card, PageHeader, ScrollX, Spinner, Stat, Td, Th, cx } from '../components/ui'
+import { Badge, Card, PageHeader, ScrollX, Spinner, Stat, Td, Th, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { BUILD_STAGE } from '../lib/nav'
+import { SEV_TONE, SEVERITIES, type ReviewCounts } from '../lib/review'
 import { t, type Key } from '../i18n'
 
 const STAGES = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 export default function Overview() {
-  const { profile, season } = useAuth()
+  const { profile, season, can } = useAuth()
+  const seesReview = can('review')
+  const [review, setReview] = useState<ReviewCounts | null>(null)
+  useEffect(() => { if (seesReview) supabase.rpc('review_counts').then(({ data }) => setReview((data as ReviewCounts) ?? null)) }, [seesReview])
   const [teams, setTeams] = useState<Team[] | null>(null)
   const [deps, setDeps] = useState<Department[]>([])
   const [users, setUsers] = useState<number | null>(null)
@@ -35,6 +40,23 @@ export default function Overview() {
         <Stat label={t('overview.departments')} value={<span className="num">{deps.length}</span>} />
         {users !== null && <Stat label={t('overview.users')} value={<span className="num">{users}</span>} />}
       </div>
+
+      {seesReview && review && (
+        <Card data-tour="overview-review" className="mt-5 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-lg font-bold"><ListChecks size={18} className="text-muted" />{t('overview.review')}</h2>
+            <Link to="/review" className="tap-auto text-sm font-semibold text-brand hover:underline">{t('overview.reviewAll')}</Link>
+          </div>
+          {review.total === 0 ? <p className="mt-2 text-muted">{t('overview.reviewNone')}</p> : (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span className="text-[15px]"><span className="num font-display text-3xl font-semibold">{review.total}</span> {t('overview.reviewOpen')}</span>
+              <span className="flex flex-wrap gap-2">
+                {SEVERITIES.filter(s => (review.by_severity?.[s] ?? 0) > 0).map(s => <Badge key={s} tone={SEV_TONE[s]}>{t(`review.sev.${s}`)} <span className="num">{review.by_severity?.[s]}</span></Badge>)}
+              </span>
+            </div>
+          )}
+        </Card>
+      )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card data-tour="build" className="p-5">

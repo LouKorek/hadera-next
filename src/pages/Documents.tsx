@@ -1,19 +1,41 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileText, FolderLock } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { isAdmin, useAuth } from '../lib/auth'
+import { FileReading, ReadingPanel } from '../components/Reading'
+import type { QueueRow, RunState } from '../lib/review'
 import { Alert, Badge, Button, Card, Empty, PageHeader, SearchInput, Spinner, Stat } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { FILE_COLS, fileSize, type FileRow } from '../lib/load'
-import { date, t } from '../i18n'
+import { date, t, tErr } from '../i18n'
 
 export default function DocumentsPage() {
   const [rows, setRows] = useState<FileRow[] | null>(null)
   const [q, setQ] = useState('')
   const [err, setErr] = useState<string | null>(null)
+  const { profile } = useAuth()
+  const admin = isAdmin(profile)
+  const [queue, setQueue] = useState<Map<string, QueueRow>>(new Map())
+  const [run, setRun] = useState<RunState | null>(null)
   useEffect(() => {
     supabase.from('files').select(FILE_COLS).eq('kind', 'contract').is('removed_at', null).order('path').then(({ data }) => setRows((data as FileRow[]) ?? []))
   }, [])
+  // the reading: where every file stands, and the run going on
+  const loadReading = useCallback(async () => {
+    const [q, st] = await Promise.all([supabase.rpc('doc_queue'), supabase.rpc('doc_run_state')])
+    if (q.error || st.error) setErr(tErr(q.error ?? st.error))
+    setQueue(new Map(((q.data as QueueRow[]) ?? []).map(r => [r.file_id, r])))
+    setRun((st.data as RunState) ?? null)
+  }, [])
+  useEffect(() => { loadReading() }, [loadReading])
+  // while a run is going on the screen follows it every 10 seconds; it stops when the run ends or the screen is left
+  const active = !!run?.active
+  useEffect(() => {
+    if (!active) return
+    const id = window.setInterval(loadReading, 10000)
+    return () => window.clearInterval(id)
+  }, [active, loadReading])
   const groups = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
     const map = new Map<string, FileRow[]>()
@@ -45,10 +67,11 @@ export default function DocumentsPage() {
             <Stat label={t('docs.players')} value={<span className="num">{new Set(rows.map(r => `${r.folder}/${r.player_folder}`)).size}</span>} />
             <Stat label={t('files.unlinked')} value={<span className="num">{rows.filter(r => !r.player_id).length}</span>} />
           </div>
+          {run && <ReadingPanel state={run} admin={admin} onChanged={loadReading} />}
           <SearchInput value={q} onChange={setQ} placeholder={t('docs.search')} className="mb-3 sm:w-80" />
           {err && <div className="mb-3"><Alert>{err}</Alert></div>}
           {groups.length === 0 ? <Card><Empty icon={<FolderLock size={20} />} title={t('files.noMatch')} /></Card> : (
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div data-tour="doc-files" className="grid gap-3 lg:grid-cols-2">
               {groups.map(g => (
                 <Card key={g[0].id} className="p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -60,13 +83,16 @@ export default function DocumentsPage() {
                   </div>
                   <ul className="mt-2">
                     {g.map(r => (
-                      <li key={r.id} className="flex items-center gap-3 border-t border-line py-2.5">
-                        <FileText size={17} className="shrink-0 text-muted" />
-                        <div className="min-w-0 flex-1">
-                          <div className="break-words font-semibold"><bdi>{r.name}</bdi></div>
-                          <div className="text-sm text-muted"><span dir="ltr" className="num">{fileSize(r.size)}</span>{r.modified_at && <> · <span className="num">{date(r.modified_at)}</span></>}</div>
+                      <li key={r.id} className="border-t border-line py-2.5">
+                        <div className="flex items-center gap-3">
+                          <FileText size={17} className="shrink-0 text-muted" />
+                          <div className="min-w-0 flex-1">
+                            <div className="break-words font-semibold"><bdi>{r.name}</bdi></div>
+                            <div className="text-sm text-muted"><span dir="ltr" className="num">{fileSize(r.size)}</span>{r.modified_at && <> · <span className="num">{date(r.modified_at)}</span></>}</div>
+                          </div>
+                          <Button size="sm" onClick={() => open(r)}>{t('docs.open')}</Button>
                         </div>
-                        <Button size="sm" onClick={() => open(r)}>{t('docs.open')}</Button>
+                        {queue.get(r.id) && <div className="ps-8"><FileReading r={queue.get(r.id)!} /></div>}
                       </li>
                     ))}
                   </ul>

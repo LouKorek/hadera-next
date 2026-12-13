@@ -25,7 +25,7 @@ SQUAD = [{'player_id': uid(1000 + i), 'name_check': i % 9 == 0, 'full_name': f'{
           'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
           'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
 PROFILE = {'id': U, 'username': 'bench', 'full_name': 'משתמש בדיקה', 'phone': None, 'role': 'owner', 'status': 'active', 'lang': 'he', 'org_id': uid(1), 'project_id': P,
-           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities'], 'invite_expires_at': None,
+           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities', 'review', 'doc-reading'], 'invite_expires_at': None,
            'invite_accepted_at': '2026-12-01T10:00:00Z', 'approved_at': '2026-12-01T10:00:00Z', 'last_seen_at': '2026-12-13T09:00:00Z', 'created_at': '2026-12-01T10:00:00Z'}
 USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role=r, status=s, last_seen_at=ls, invite_accepted_at=ia)
                      for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
@@ -122,8 +122,66 @@ for n, (r, (monthly, paid)) in enumerate(zip(PAY_PLAYERS, PLANS)):
     PAY.append({'player_id': r['player_id'], 'full_name': r['full_name'], 'last_name': r['full_name'].split(' ', 1)[1], 'team_name': r['team_name'], 'contract_id': None,
                 'monthly_agorot': monthly, 'pay_months': 10 if monthly else None, 'season_due_agorot': due,
                 'due_to_date_agorot': sum(m['due'] or 0 for m in months if m['due_on'] and m['due_on'] <= TODAY), 'paid_agorot': sum(m['paid'] or 0 for m in months), 'months': months})
+# stage 6: the reading of the contract files and the review list (invented players, invented sums)
+CFILES = [f for f in FILES if f['kind'] == 'contract']
+SIG_OK = {'player': True, 'parents': True, 'club': True, 'budget_control': None}
+FACTS = [
+    {'doc_kind': 'club_youth', 'starts_on': '2026-07-01', 'ends_on': '2028-06-30', 'is_minor': True, 'signatures': SIG_OK,
+     'pay': [{'season': '2026/27', 'monthly': 1500, 'months': 10, 'total': 15000, 'kind': 'salary'}, {'season': '2027/28', 'monthly': 1750, 'months': 10, 'total': 17500, 'kind': 'salary'}]},
+    {'doc_kind': 'minor', 'starts_on': '2026-08-01', 'ends_on': '2027-06-30', 'is_minor': True, 'signatures': {'player': True, 'parents': False, 'club': True, 'budget_control': False},
+     'pay': [{'season': '2026/27', 'monthly': 800, 'months': 10, 'total': None, 'kind': 'salary'}, {'season': '2026/27', 'monthly': 200, 'months': 10, 'total': None, 'kind': 'travel'}]},
+    {'doc_kind': 'letter', 'starts_on': None, 'ends_on': None, 'is_minor': None, 'signatures': {'player': None, 'parents': None, 'club': True, 'budget_control': None}, 'pay': []},
+]
+QST = ['done', 'done', 'done', 'failed', 'reading', 'queued', 'queued', 'queued', 'queued']
+QUEUE = []
+for i, f in enumerate(CFILES):
+    st = QST[i % len(QST)]
+    pl = next((r for r in SQUAD if r['player_id'] == f['player_id']), None)
+    QUEUE.append({'file_id': f['id'], 'file_name': f['name'], 'path': f['path'], 'player_id': f['player_id'], 'player_name': pl and pl['full_name'], 'team_name': pl and pl['team_name'],
+                  'size': f['size'], 'status': st, 'model': 'claude-opus-5-5' if st in ('done', 'reading') else None, 'pages': [3, 2, 1][i] if st == 'done' else None,
+                  'est_input_tokens': 4200 + i * 900 if st in ('queued', 'reading') else None, 'input_tokens': 4100 if st == 'done' else None, 'output_tokens': 900 if st == 'done' else None,
+                  'cost_micro': [34400, 29800, 4100][i] if st == 'done' else None, 'finished_at': '2026-12-13T19:00:00Z' if st in ('done', 'failed') else None,
+                  'error': 'http 400 invalid_request_error: the PDF is encrypted' if st == 'failed' else None, 'facts': FACTS[i] if st == 'done' else None, 'binding': (st == 'done' and i == 0),
+                  'run_id': uid(8800) if st in ('reading', 'queued') else None, 'attempts': 1, 'next_try_at': '2099-01-01T00:00:00Z' if i == 6 else None})
+EST = sum(q['est_input_tokens'] or 0 for q in QUEUE if q['status'] in ('queued', 'reading'))
+RUN_STATE = {'active': {'id': uid(8800), 'mode': 'read', 'model': 'claude-opus-5-5', 'status': 'active', 'parallel': 2, 'files_total': 6, 'started_at': '2026-12-14T08:00:00Z', 'finished_at': None, 'stop_reason': None, 'queued': 4, 'reading': 1, 'waiting': 1},
+             'last': {'id': uid(8799), 'mode': 'count', 'status': 'done', 'parallel': 2, 'files_total': 6, 'started_at': '2026-12-13T18:00:00Z', 'finished_at': '2026-12-13T18:02:00Z', 'stop_reason': None},
+             'counts': {s: sum(1 for q in QUEUE if q['status'] == s) for s in ('done', 'queued', 'reading', 'failed')}, 'cost_micro': 68300,
+             'est_input_tokens': EST, 'est_model': 'claude-opus-5-5', 'est_cost_micro': EST * 4}
+def ri(n, kind, sev, player=None, contract=None, f=None, data=None, status='open', note=None):
+    pl = next((r for r in SQUAD if r['player_id'] == player), None)
+    return {'id': uid(9500 + n), 'kind': kind, 'severity': sev, 'status': status, 'player_id': player, 'player_name': pl and pl['full_name'], 'team_name': pl and pl['team_name'],
+            'contract_id': contract, 'file_id': f and f['id'], 'file_name': f and f['name'], 'data': data or {}, 'decision': None if status == 'open' else ('done' if status == 'done' else 'dismiss'),
+            'note': note, 'decided_by': None if status == 'open' else U, 'decided_at': None if status == 'open' else '2026-12-13T20:00:00Z', 'first_seen': '2026-12-13T18:00:00Z', 'last_seen': '2026-12-14T08:00:00Z'}
+C = CONTRACTS
+SH1, SH2 = 'רשימות שחקנים לדוגמה 2026-27.xls · נוער', 'משכורות לדוגמה.xls · שחקנים'
+REVIEW = [
+    ri(1, 'payment_overdue', 'high', C[2]['player_id'], C[2]['id'], data={'balance_agorot': 320000, 'months_behind': 4, 'due_to_date_agorot': 320000, 'paid_agorot': 0}),
+    ri(2, 'doc_differs', 'high', C[1]['player_id'], C[1]['id'], CFILES[1], {'field': 'monthly_agorot', 'value': '2000', 'norm': '200000', 'confidence': 'medium', 'binding': False, 'shown': '175000', 'decided_by': 'manual'}),
+    ri(3, 'sheet_vs_doc', 'high', C[0]['player_id'], C[0]['id'], CFILES[0], {'field': 'monthly_agorot', 'shown': '150000', 'decided_by': 'document', 'values': [{'value': '1400', 'norm': '140000', 'origin': SH2}]}),
+    ri(4, 'paid_no_contract', 'high', C[4]['player_id'], C[4]['id'], data={'paid_agorot': 180000, 'months': 3}),
+    ri(5, 'doc_minor_unsigned', 'high', C[1]['player_id'], None, CFILES[1], {'doc_kind': 'minor'}),
+    ri(6, 'sheets_differ', 'medium', C[1]['player_id'], C[1]['id'], data={'field': 'season_total_agorot', 'values': [{'value': '15000', 'norm': '1500000', 'origin': SH1}, {'value': '17500', 'norm': '1750000', 'origin': SH2}]}),
+    ri(7, 'doc_fill', 'medium', C[0]['player_id'], C[0]['id'], CFILES[0], {'field': 'starts_on', 'value': '2026-07-01', 'norm': '2026-07-01', 'confidence': 'low', 'binding': True}),
+    ri(8, 'folder_unmatched', 'medium', data={'folder': 'חוזי נוער לדוגמה', 'player_folder': 'דוגמאי עידו - נגרע', 'files': 2,
+       'candidates': [{'id': SQUAD[4]['player_id'], 'name': SQUAD[4]['full_name']}, {'id': SQUAD[12]['player_id'], 'name': SQUAD[12]['full_name']}]}),
+    ri(9, 'signed_no_file', 'medium', C[6]['player_id'], C[6]['id'], data={'signed': True, 'sheet_has_contract': True}),
+    ri(10, 'needs_contract', 'medium', C[3]['player_id'], C[3]['id']),
+    ri(11, 'contract_ending', 'medium', C[5]['player_id'], C[5]['id'], data={'ends_on': '2027-02-28', 'ends_approx': True}),
+    ri(12, 'doc_failed', 'low', CFILES[3]['player_id'], None, CFILES[3], {'error': 'http 400 invalid_request_error: the PDF is encrypted'}),
+    ri(13, 'payment_differs', 'low', C[0]['player_id'], None, data={'month': '2026-09-01', 'sheet_agorot': 150000, 'manual_agorot': 140000}),
+    ri(14, 'name_check', 'low', P0['player_id'], data={'name': P0['full_name']}),
+    ri(15, 'needs_contract', 'medium', C[7]['player_id'], C[7]['id'], status='done', note='נשלח לחתימה'),
+    ri(16, 'name_check', 'low', SQUAD[9]['player_id'], data={'name': SQUAD[9]['full_name']}, status='dismissed', note='השם נכון'),
+]
+OPEN = [r for r in REVIEW if r['status'] == 'open']
+REVIEW_COUNTS = {'total': len(OPEN), 'by_kind': {k: sum(1 for r in OPEN if r['kind'] == k) for k in {r['kind'] for r in OPEN}},
+                 'by_severity': {v: sum(1 for r in OPEN if r['severity'] == v) for v in ('high', 'medium', 'low')}}
+
 RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
        'payments_table': PAY, 'payment_add': uid(39999), 'payment_delete': None, 'payments_build': {'payments': 37},
+       'review_list': REVIEW, 'review_counts': REVIEW_COUNTS, 'review_decide': {'id': uid(9501), 'status': 'done'}, 'review_build': {'found': 16, 'gone': 0},
+       'doc_queue': QUEUE, 'doc_run_state': RUN_STATE, 'doc_run_request': {'run_id': uid(8800), 'mode': 'read', 'status': 'active', 'parallel': 2, 'files_total': 6, 'added': 6}, 'doc_run_stop': None,
        'contract_draft_save': {'id': uid(5001), 'seq': 1, 'title': DRAFTS[0]['title']}, 'contract_draft_issue': None, 'contract_draft_delete': None,
        'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'}}
 def jwt():
@@ -133,7 +191,7 @@ AUTH_USER = {'id': U, 'aud': 'authenticated', 'role': 'authenticated', 'email': 
 SESSION = {'access_token': jwt(), 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(time.time()) + 86400 * 30, 'refresh_token': 'bench', 'user': AUTH_USER}
 SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('player', f"/players/{P0['player_id']}"), ('squads', '/squads'), ('settings', '/settings'),
            ('files', '/files'), ('sync', '/sync'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('contract-drafts', '/contracts/drafts'), ('contract-draft', f"/contracts/drafts/{uid(5001)}"),
-           ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('payments', '/payments'), ('liabilities', '/liabilities'), ('soon-deadlines', '/deadlines'), ('soon-attendance', '/attendance')]
+           ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('payments', '/payments'), ('liabilities', '/liabilities'), ('review', '/review'), ('soon-deadlines', '/deadlines'), ('soon-attendance', '/attendance')]
 PUBLIC = [('login', '/login'), ('welcome', '/welcome/bench-token')]
 
 async def answer(route):

@@ -67,11 +67,11 @@ function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: (
   )
 }
 
-/** The "?" of every screen: plays the screen's tour again. */
-export function HelpButton({ className }: { className?: string }) {
+/** The "?" of every screen: plays the screen's tour again. With `tour`, the tour of one part of the screen. */
+export function HelpButton({ className, tour }: { className?: string; tour?: string }) {
   const { hasTour, start } = useTour()
-  if (!hasTour) return null
-  return <button data-tour="help" onClick={() => start()} title={t('common.help')} aria-label={t('common.help')} className={cx('flex h-10 w-10 items-center justify-center rounded-lg', className)}><CircleHelp size={19} /></button>
+  if (!tour && !hasTour) return null
+  return <button data-tour={tour ? undefined : 'help'} onClick={() => start(tour)} title={t('common.help')} aria-label={t('common.help')} className={cx('flex h-10 w-10 items-center justify-center rounded-lg', className)}><CircleHelp size={19} /></button>
 }
 
 export default function AppShell() {

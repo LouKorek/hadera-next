@@ -2,7 +2,7 @@ import type { TourMap } from './tour'
 
 /** Which tour belongs to the screen at this address. */
 export function tourKey(path: string): string | null {
-  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities' }
+  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities', '/review': 'review' }
   if (path === '/contracts/drafts') return 'contract-drafts'
   if (path.startsWith('/contracts/drafts/')) return 'contract-draft'
   return map[path] ?? (path.startsWith('/players/') ? 'player' : path.startsWith('/contracts/') ? 'contract' : null)
@@ -30,7 +30,24 @@ export const TOURS: TourMap = {
   settings: [{ target: 'settings-teams', title: 'tour.settings.1.t', body: 'tour.settings.1.b' }],
   files: [{ target: 'page-header', title: 'tour.files.1.t', body: 'tour.files.1.b' }, { target: 'page-actions', title: 'tour.files.2.t', body: 'tour.files.2.b' }],
   sync: [{ target: 'sync-state', title: 'tour.sync.1.t', body: 'tour.sync.1.b' }],
-  documents: [{ target: 'page-header', title: 'tour.docs.1.t', body: 'tour.docs.1.b' }],
+  documents: [
+    { target: 'page-header', title: 'tour.docs.1.t', body: 'tour.docs.1.b' },
+    { target: 'doc-reading', title: 'tour.read.1.t', body: 'tour.read.1.b' },
+    { target: 'doc-reading-actions', title: 'tour.read.2.t', body: 'tour.read.2.b' },
+    { target: 'doc-files', title: 'tour.read.3.t', body: 'tour.read.3.b' },
+  ],
+  // the reading panel of the documents screen, from its own "?"
+  'doc-reading': [
+    { target: 'doc-reading', title: 'tour.read.1.t', body: 'tour.read.1.b' },
+    { target: 'doc-reading-actions', title: 'tour.read.2.t', body: 'tour.read.2.b' },
+    { target: 'doc-files', title: 'tour.read.3.t', body: 'tour.read.3.b' },
+  ],
+  review: [
+    { target: 'page-header', title: 'tour.review.1.t', body: 'tour.review.1.b' },
+    { target: 'review-stats', title: 'tour.review.2.t', body: 'tour.review.2.b' },
+    { target: 'review-filters', title: 'tour.review.3.t', body: 'tour.review.3.b' },
+    { target: 'review-list', title: 'tour.review.4.t', body: 'tour.review.4.b' },
+  ],
   contracts: [{ target: 'page-header', title: 'tour.contracts.1.t', body: 'tour.contracts.1.b' }, { target: 'contracts-filters', title: 'tour.contracts.2.t', body: 'tour.contracts.2.b' }],
   contract: [{ target: 'page-header', title: 'tour.contract.1.t', body: 'tour.contract.1.b' }],
   payments: [
