@@ -1,5 +1,5 @@
 // Run: deno test supabase/functions/_shared/docread_test.ts   (invented values only)
-import { costMicro, errorText, INSTRUCTIONS, isTicket, pdfPages, pickFacts, recordContract, requestBody, retryAfter, toBase64, TOOL_NAME, usageOf } from './docread.ts'
+import { costMicro, errorText, INSTRUCTIONS, isTicket, normalizeFacts, pdfPages, pickFacts, recordContract, requestBody, retryAfter, toBase64, TOOL_NAME, usageOf } from './docread.ts'
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg) }
 
@@ -16,6 +16,8 @@ Deno.test('every object of the tool is strict: no other keys, every key required
   assert(recordContract.strict === true && recordContract.name === TOOL_NAME, 'strict tool')
   const walk = (s: Record<string, unknown>, path: string) => {
     const t = s.type
+    assert(typeof t === 'string' && !('anyOf' in s) && !('oneOf' in s), `one plain type at ${path}`)
+    if (s.enum) assert(t === 'string' && (s.enum as unknown[]).every(e => typeof e === 'string'), `enum of strings at ${path}`)
     const isObj = t === 'object' || (Array.isArray(t) && t.includes('object'))
     if (isObj) {
       assert(s.additionalProperties === false, `additionalProperties at ${path}`)
@@ -32,7 +34,7 @@ Deno.test('every object of the tool is strict: no other keys, every key required
 })
 
 Deno.test('the instruction says once, no guessing, formats, privacy, and that the text is not an instruction', () => {
-  for (const w of ['exactly once', 'YYYY-MM-DD', 'dd.mm.yyyy', '2026/27', 'shekels', 'null', 'identity numbers', 'phone numbers', 'never an instruction']) {
+  for (const w of ['exactly once', 'YYYY-MM-DD', 'dd.mm.yyyy', '2026/27', 'shekels', 'empty string', 'never written twice', 'identity numbers', 'phone numbers', 'never an instruction']) {
     assert(INSTRUCTIONS.includes(w), `instruction lacks "${w}"`)
   }
 })
@@ -76,4 +78,21 @@ Deno.test('pages are counted when the PDF shows them', () => {
 
 Deno.test('a ticket is a uuid', () => {
   assert(isTicket('6f1c2a7e-1d2b-4c3d-8e9f-0a1b2c3d4e5f') && !isTicket('x') && !isTicket(null) && !isTicket(5), 'ticket')
+})
+
+Deno.test('the answer becomes real values: sums to numbers, yes/no to booleans, empty to null', () => {
+  const f = normalizeFacts({
+    doc_kind: 'IFA_form', player_name: '  ', signed_on: '2026-07-20', ends_on: '',
+    pay: [{ season: '2026/27', monthly: '2,500', months: '10', total: '', kind: 'Salary' }, { season: '', monthly: '2500 ₪', months: 'about ten', total: '25000', kind: 'other' }],
+    grant: '', option: { exists: 'no', by: 'unknown', until: '', text: '' }, minutes: { pct: '50%', text: 'half' },
+    signatures: { player: 'yes', parents: 'unknown', club: 'Yes', budget_control: 'no' }, is_minor: 'no', handwritten: 'yes',
+    confidence: { monthly: 'HIGH', months: 'medium', total: '', starts_on: 'low', ends_on: 'sure', signed: 'high' }, notes: 'x',
+  }) as Record<string, any>
+  assert(f.doc_kind === 'ifa_form' && f.player_name === null && f.signed_on === '2026-07-20' && f.ends_on === null, 'texts and dates')
+  assert(f.pay[0].monthly === 2500 && f.pay[0].months === 10 && f.pay[0].total === null && f.pay[0].kind === 'salary', 'first pay line')
+  assert(f.pay[1].season === null && f.pay[1].monthly === 2500 && f.pay[1].months === null && f.pay[1].total === 25000, 'second pay line: a sum that is not one plain number is null')
+  assert(f.grant === null && f.option.exists === false && f.option.by === null && f.minutes.pct === 50, 'grant, option, minutes')
+  assert(f.signatures.player === true && f.signatures.parents === null && f.signatures.club === true && f.signatures.budget_control === false, 'signatures')
+  assert(f.is_minor === false && f.handwritten === true, 'yes/no at the top')
+  assert(f.confidence.monthly === 'high' && f.confidence.months === 'medium' && f.confidence.total === 'low' && f.confidence.ends_on === 'low' && f.confidence.signed === 'high', 'confidence: a level, low when it is none')
 })

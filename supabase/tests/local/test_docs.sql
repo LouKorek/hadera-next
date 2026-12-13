@@ -109,12 +109,32 @@ begin
     and (select confidence from public.contract_claims where file_id = f1 and field = 'starts_on') = 'low'
     and (select value from public.contract_claims where file_id = f1 and field = 'monthly_agorot') = '2000'
     and (select origin from public.contract_claims where file_id = f1 and field = 'signed') = 'חוזי נוער/ראשון דוגמה/א.pdf');
-  perform pg_temp.ok('a sure document beats the sheet: monthly 2000 and total 20000 instead of 1500 and 15000',
-    (select monthly_agorot = 200000 and season_total_agorot = 2000000 from public.contracts where id = v_c));
+  perform pg_temp.ok('a minor''s contract the parents did not sign decides nothing: the sheet''s 1500 and 15000 stay',
+    (select monthly_agorot = 150000 and season_total_agorot = 1500000 from public.contracts where id = v_c) and not public.doc_binding(f1));
+  perform pg_temp.ok('what it says waits in the review list, marked as not binding',
+    exists (select 1 from public.review_items where kind = 'doc_differs' and contract_id = v_c and file_id = f1
+             and data->>'field' = 'monthly_agorot' and data->>'binding' = 'false' and data->>'shown' = '150000'));
+  perform pg_temp.ok('a letter, a release and a paper of no known kind are not contracts; an annex is',
+    not public.doc_kind_is_contract('letter') and not public.doc_kind_is_contract('release') and not public.doc_kind_is_contract(null) and public.doc_kind_is_contract('annex'));
+  -- the same paper once the club did not sign it, and once everybody did
+  update public.doc_reads set facts = jsonb_set(jsonb_set(facts, '{signatures,parents}', 'true'), '{signatures,club}', 'false') where file_id = f1;
+  perform pg_temp.ok('a contract the club did not sign is not binding', not public.doc_binding(f1));
+  update public.doc_reads set facts = jsonb_set(facts, '{signatures,club}', 'true') where file_id = f1;
+  perform public.doc_apply_inner(f1);
+  perform public.contracts_build();
+  perform pg_temp.ok('a sure, signed document beats the sheet: monthly 2000 and total 20000 instead of 1500 and 15000',
+    public.doc_binding(f1) and (select monthly_agorot = 200000 and season_total_agorot = 2000000 from public.contracts where id = v_c));
+  perform pg_temp.ok('the sheet that says otherwise is put in the review list, pointing at the document that decided',
+    exists (select 1 from public.review_items where kind = 'sheet_vs_doc' and contract_id = v_c and file_id = f1
+             and data->>'field' = 'monthly_agorot' and data->>'shown' = '200000' and data->'values'->0->>'norm' = '150000')
+    and not exists (select 1 from public.review_items ri where ri.kind = 'doc_differs' and ri.contract_id = v_c and ri.data->>'field' = 'monthly_agorot' and ri.status = 'open'));
   perform pg_temp.ok('a document that is not sure changes nothing: the end stays the sheet''s', (select ends_on = '2028-05-31' and ends_approx from public.contracts where id = v_c));
   perform pg_temp.ok('the change is logged as coming from the document', exists (select 1 from public.change_log where contract_id = v_c and field = 'monthly_agorot' and source = 'document' and new_value = '200000'));
   perform public.contracts_build();
   perform pg_temp.ok('loading the sheets again keeps the document''s value', (select monthly_agorot from public.contracts where id = v_c) = 200000);
+  perform public.review_decide((select ri.id from public.review_items ri where ri.kind = 'sheet_vs_doc' and ri.contract_id = v_c and ri.data->>'field' = 'monthly_agorot'), 'accept', '1500', null);
+  perform pg_temp.ok('choosing the sheet''s value in the review list makes it a person''s decision', (select monthly_agorot from public.contracts where id = v_c) = 150000
+    and exists (select 1 from public.contract_claims where contract_id = v_c and field = 'monthly_agorot' and source = 'manual'));
   perform public.contract_update(v_c, '{"monthly_agorot":180000}');
   perform public.contracts_build();
   perform pg_temp.ok('a person''s decision beats the document', (select monthly_agorot from public.contracts where id = v_c) = 180000);
