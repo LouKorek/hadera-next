@@ -3,3 +3,7 @@
 # and deploys the Edge Functions declared below. API and Auth settings are not
 # managed from this file (no [remotes] entry on purpose).
 project_id = "hadera-next"
+
+# Reads the contract files. Called by the database (pg_net, with a single-use ticket), never by a browser.
+[functions.doc-reader]
+verify_jwt = false
