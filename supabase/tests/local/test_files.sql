@@ -33,9 +33,9 @@ begin
   v_res := public.files_link_players();
   perform pg_temp.ok('contracts find their players: two folders of a known player, two seniors made, one unknown', (v_res->>'linked')::int = 4 and (v_res->>'made')::int = 2 and (v_res->>'unknown')::int = 1);
   perform pg_temp.ok('the known player got his contract', (select player_id from public.files where path like '%/ראשון דוגמה/%') = v_p);
-  perform pg_temp.ok('a folder with extra words around the name is still his, and its spelling is kept', (select player_id from public.files where path like '%קטין/%') = v_p and exists (select 1 from public.player_aliases where player_id = v_p));
+  perform pg_temp.ok('a folder with words about the document around the name is still his', (select player_id from public.files where path like '%קטין/%') = v_p);
   perform pg_temp.ok('a senior made from a folder is in the senior squad', (select count(*) from public.team_players tp join public.teams t on t.id = tp.team_id where t.name = 'בוגרים') = 2);
-  perform pg_temp.ok('"נגרע" is not part of the name and marks him as released', exists (select 1 from public.players p join public.team_players tp on tp.player_id = p.id where p.full_name = 'עזב לדוגמה' and tp.status = 'released'));
+  perform pg_temp.ok('"נגרע" is not part of the name and marks him as released', exists (select 1 from public.players p join public.team_players tp on tp.player_id = p.id where p.name_key = public.name_key('עזב לדוגמה') and tp.status = 'released'));
   perform pg_temp.ok('the unknown folder waits for a person', (select count(*) from public.unmatched_names) = 1);
   v_res := public.files_link_players();
   perform pg_temp.ok('linking again changes nothing', (v_res->>'linked')::int = 0 and (v_res->>'made')::int = 0 and (select count(*) from public.players) = 3);

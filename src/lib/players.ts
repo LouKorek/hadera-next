@@ -2,7 +2,7 @@ import { t } from '../i18n'
 
 export type SquadStatus = 'active' | 'loan_in' | 'loan_out' | 'released' | 'trial'
 export interface SquadRow {
-  player_id: string; full_name: string; birth_date: string | null; team_id: string; team_name: string; status: SquadStatus
+  player_id: string; full_name: string; last_name?: string | null; name_check?: boolean; birth_date: string | null; team_id: string; team_name: string; status: SquadStatus
   years_at_club: number | null; minutes_target: number | null; loan_club: string | null; ifa_player_no: string | null
 }
 export const SQUAD_TONE: Record<SquadStatus, 'good' | 'info' | 'warn' | 'neutral'> = { active: 'good', loan_in: 'info', loan_out: 'warn', released: 'neutral', trial: 'neutral' }

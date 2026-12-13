@@ -229,6 +229,7 @@ revoke execute on function public.import_sheet_rows(text,jsonb,uuid) from public
 grant execute on function public.import_sheet_rows(text,jsonb,uuid) to authenticated, service_role;
 
 -- The squad of a team in a season, one row per player, for the Squads and Players screens.
+drop function if exists public.squad_list(uuid, uuid);   -- 0005 widens what it returns, so it cannot be replaced in place
 create or replace function public.squad_list(p_season uuid, p_team uuid default null)
 returns table (player_id uuid, full_name text, birth_date date, team_id uuid, team_name text, status public.squad_status,
                years_at_club int, minutes_target numeric, loan_club text, ifa_player_no text)

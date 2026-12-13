@@ -28,12 +28,12 @@ begin
   perform public.files_link_players();
   v_res := public.contracts_build();
   perform pg_temp.ok('contracts for those with pay, a mark or a file; none for a player with nothing', (v_res->>'contracts')::int = 3 and (select count(*) from public.contracts) = 3);
-  select id into v_a from public.contracts c where player_id = (select id from public.players where full_name = 'דוגמה ראשון');
+  select id into v_a from public.contracts c where player_id = (select id from public.players where name_key = public.name_key('דוגמה ראשון'));
   perform pg_temp.ok('money comes from the pay sheet when the sheets disagree', (select monthly_agorot from public.contracts where id = v_a) = 175000 and (select season_total_agorot from public.contracts where id = v_a) = 1750000);
   perform pg_temp.ok('the end date is read and marked approximate, the words are kept', (select ends_on = '2028-05-31' and ends_approx and ends_text = '5.28' and signed from public.contracts where id = v_a));
   perform pg_temp.ok('both sheets'' words are kept and the disagreement is counted', (select disagreements from public.contracts_list(v_season) where id = v_a) = 2 and (select count(*) from public.contract_claims where contract_id = v_a and field = 'monthly_agorot') = 2);
-  perform pg_temp.ok('"עד 15.6.2027" means signed until that day', (select signed and ends_on = '2027-06-15' and not ends_approx and sheet_has_contract = false from public.contracts c join public.players p on p.id = c.player_id where p.full_name = 'דוגמה שלישי'));
-  select c.id into v_c from public.contracts c join public.players p on p.id = c.player_id where p.full_name = 'בוגר לדוגמה';
+  perform pg_temp.ok('"עד 15.6.2027" means signed until that day', (select signed and ends_on = '2027-06-15' and not ends_approx and sheet_has_contract = false from public.contracts c join public.players p on p.id = c.player_id where p.name_key = public.name_key('דוגמה שלישי')));
+  select c.id into v_c from public.contracts c join public.players p on p.id = c.player_id where p.name_key = public.name_key('בוגר לדוגמה');
   perform pg_temp.ok('a senior with files only has a contract that waits for its document to be read', (select origin = 'document' and monthly_agorot is null from public.contracts where id = v_c) and (select documents from public.contracts_list(v_season) where id = v_c) = 1);
   perform public.contract_update(v_a, '{"monthly_agorot":200000,"ends_on":"2028-06-30"}');
   perform pg_temp.ok('a decision is logged with who and what', (select count(*) from public.change_log where contract_id = v_a and source = 'manual' and changed_by = v_owner) = 3);

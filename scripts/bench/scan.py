@@ -20,7 +20,7 @@ TEAMS = [{'id': uid(200 + i), 'department_id': uid(d), 'name': n, 'age_group': N
 FIRST = ['אורי', 'נועם', 'איתי', 'יובל', 'עידו', 'רון', 'תומר', 'אדם', 'מוחמד', 'אחמד', 'דניאל', 'עומר', 'ליאם', 'יהונתן']
 LAST = ['לדוגמה', 'דוגמאי', 'בדיקה', 'ניסיון', 'אבו-דוגמה', 'הדגמה', 'מבחן']
 STATUS = ['active'] * 9 + ['loan_in', 'loan_out', 'trial']
-SQUAD = [{'player_id': uid(1000 + i), 'full_name': f'{FIRST[i % len(FIRST)]} {LAST[(i * 3) % len(LAST)]}', 'birth_date': f'{2008 + i % 4}-{1 + i % 12:02d}-{1 + (i * 7) % 28:02d}',
+SQUAD = [{'player_id': uid(1000 + i), 'name_check': i % 9 == 0, 'full_name': f'{FIRST[i % len(FIRST)]} {LAST[(i * 3) % len(LAST)]}', 'birth_date': f'{2008 + i % 4}-{1 + i % 12:02d}-{1 + (i * 7) % 28:02d}',
           'team_id': TEAMS[1 + i % 4]['id'], 'team_name': TEAMS[1 + i % 4]['name'], 'status': STATUS[i % len(STATUS)], 'years_at_club': i % 6 or None,
           'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
           'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
@@ -36,7 +36,7 @@ TABLES = {
     'profiles': USERS, 'projects': [{'id': P, 'name': 'הפועל חדרה', 'slug': 'hadera', 'timezone': 'Asia/Jerusalem', 'sharepoint_root': 'Hadera System', 'settings': {}}],
     'seasons': [{'id': S, 'project_id': P, 'label': '2026/27', 'starts_on': '2026-07-01', 'ends_on': '2027-06-30', 'is_current': True}],
     'departments': DEPS, 'teams': TEAMS,
-    'players': [{'id': r['player_id'], 'full_name': r['full_name'], 'birth_date': r['birth_date'], 'position': None, 'notes': None} for r in SQUAD],
+    'players': [{'id': r['player_id'], 'full_name': r['full_name'], 'first_name': r['full_name'].split(' ')[0], 'last_name': ' '.join(r['full_name'].split(' ')[1:]), 'name_check': i == 0, 'birth_date': r['birth_date'], 'position': None, 'notes': None} for i, r in enumerate(SQUAD)],
     'team_players': [dict(player_id=r['player_id'], team_id=r['team_id'], season_id=S, status=r['status'], years_at_club=r['years_at_club'], minutes_target=r['minutes_target'], loan_club=r['loan_club']) for r in SQUAD],
     'player_registrations': [{'player_id': r['player_id'], 'season_id': S, 'ifa_player_no': r['ifa_player_no']} for r in SQUAD],
     'player_aliases': [{'player_id': P0['player_id'], 'alias': 'לדוגמא אורי'}],

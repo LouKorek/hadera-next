@@ -1,14 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ChevronRight, Lock, UserX } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, Lock, Pencil, UserX } from 'lucide-react'
 import { supabase, type Team } from '../lib/supabase'
-import { useAuth } from '../lib/auth'
-import { Badge, Card, Empty, PageHeader, Spinner } from '../components/ui'
+import { isAdmin, useAuth } from '../lib/auth'
+import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Spinner } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { ageOf, pct, SQUAD_TONE, type SquadStatus } from '../lib/players'
-import { date, t } from '../i18n'
+import { date, t, tErr } from '../i18n'
 
-interface Player { id: string; full_name: string; birth_date: string | null; position: string | null; notes: string | null }
+interface Player { id: string; full_name: string; first_name: string | null; last_name: string | null; name_check: boolean; birth_date: string | null; position: string | null; notes: string | null }
 interface Squad { team_id: string; season_id: string; status: SquadStatus; years_at_club: number | null; minutes_target: number | null; loan_club: string | null }
 interface Guardian { id: string; full_name: string; relation: string | null; phone: string | null }
 
@@ -16,9 +16,39 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return <div className="flex items-baseline justify-between gap-4 border-b border-line py-2.5 last:border-0"><dt className="shrink-0 text-sm text-muted">{label}</dt><dd className="min-w-0 text-end font-semibold">{children}</dd></div>
 }
 
+// The name is kept as two parts and shown as "first family" everywhere. A correction made here stays for good.
+function NameEditor({ p, onClose, onSaved }: { p: Player; onClose: () => void; onSaved: (first: string, last: string) => void }) {
+  const [first, setFirst] = useState(p.first_name ?? '')
+  const [last, setLast] = useState(p.last_name ?? p.full_name)
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null); setSaving(true)
+    const { error } = await supabase.rpc('player_set_name', { p_player: p.id, p_first: first, p_last: last })
+    setSaving(false)
+    if (error) return setErr(tErr(error))
+    onSaved(first.trim(), last.trim())
+  }
+  return (
+    <Modal open onClose={onClose} title={t('player.nameEdit')}
+      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" loading={saving} onClick={save} disabled={!first.trim() || !last.trim()}>{t('common.save')}</Button></>}>
+      <form onSubmit={save} className="space-y-4">
+        <p className="text-sm text-muted">{t('player.nameEditHint')}</p>
+        {err && <Alert>{err}</Alert>}
+        <Field label={t('player.firstName')} required><Input value={first} onChange={e => setFirst(e.target.value)} autoFocus /></Field>
+        <Field label={t('player.lastName')} required><Input value={last} onChange={e => setLast(e.target.value)} /></Field>
+        <Button type="button" onClick={() => { setFirst(last); setLast(first) }}><ArrowLeftRight size={16} />{t('player.nameSwap')}</Button>
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  )
+}
+
 export default function PlayerPage() {
   const { id } = useParams()
-  const { seasons, can } = useAuth()
+  const { seasons, can, profile } = useAuth()
+  const admin = isAdmin(profile)
+  const [editName, setEditName] = useState(false)
   const seesPrivate = can('private')
   const [p, setP] = useState<Player | null | undefined>(undefined)
   const [squads, setSquads] = useState<Squad[]>([])
@@ -30,7 +60,7 @@ export default function PlayerPage() {
   useEffect(() => {
     if (!id) return
     Promise.all([
-      supabase.from('players').select('id, full_name, birth_date, position, notes').eq('id', id).maybeSingle(),
+      supabase.from('players').select('id, full_name, first_name, last_name, name_check, birth_date, position, notes').eq('id', id).maybeSingle(),
       supabase.from('team_players').select('team_id, season_id, status, years_at_club, minutes_target, loan_club').eq('player_id', id),
       supabase.from('teams').select('*').order('sort'),
       supabase.from('player_registrations').select('ifa_player_no, season_id').eq('player_id', id),
@@ -55,7 +85,9 @@ export default function PlayerPage() {
     <div>
       {back}
       <PageHeader title={p.full_name} description={squads.map(s => teamName(s.team_id)).filter(Boolean).join(' · ') || undefined}
-        actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
+        actions={<>{admin && <Button onClick={() => setEditName(true)}><Pencil size={16} />{t('player.nameEdit')}</Button>}<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" /></>} />
+      {admin && p.name_check && <div className="mb-5"><Alert tone="warn">{t('player.nameCheckHint')}</Alert></div>}
+      {editName && <NameEditor p={p} onClose={() => setEditName(false)} onSaved={(first, last) => { setP({ ...p, first_name: first, last_name: last, full_name: `${first} ${last}`, name_check: false }); setEditName(false) }} />}
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="p-5">
           <h2 className="mb-1 text-lg font-bold">{t('player.details')}</h2>

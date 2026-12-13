@@ -50,7 +50,7 @@ export default function PlayersPage() {
                   <tbody>
                     {shown.map(r => (
                       <tr key={r.player_id + r.team_id} className="border-b border-line last:border-0 hover:bg-paper/60">
-                        <Td className="font-bold"><Link to={`/players/${r.player_id}`} className="hover:text-brand hover:underline">{r.full_name}</Link></Td>
+                        <Td className="font-bold"><Link to={`/players/${r.player_id}`} className="hover:text-brand hover:underline">{r.full_name}</Link>{r.name_check && <span className="ms-2 align-middle"><Badge tone="warn">{t('players.nameCheck')}</Badge></span>}</Td>
                         <Td>{r.team_name}</Td>
                         <Td><span className="num">{date(r.birth_date) || '–'}</span></Td>
                         <Td><span className="num">{ageOf(r.birth_date) ?? '–'}</span></Td>
