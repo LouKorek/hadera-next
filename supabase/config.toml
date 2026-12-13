@@ -1,0 +1,5 @@
+# Hadera Next: Supabase project file, read by the Supabase GitHub integration.
+# On every push to main, Supabase applies the new files in supabase/migrations
+# and deploys the Edge Functions declared below. API and Auth settings are not
+# managed from this file (no [remotes] entry on purpose).
+project_id = "hadera-next"
