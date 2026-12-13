@@ -20,7 +20,7 @@ export interface NavItem {
 export interface NavGroup { label?: Key; items: NavItem[] }
 
 /** The stage of the build that is live. A screen of a later stage shows "בבנייה". */
-export const BUILD_STAGE = 3
+export const BUILD_STAGE = 4
 
 export const NAV: NavGroup[] = [
   { items: [
@@ -38,7 +38,7 @@ export const NAV: NavGroup[] = [
   { label: 'nav.group.players', items: [
     { to: '/players', label: 'nav.players', icon: Users2, stage: 2, about: 'soon.players', area: 'players' },
     { to: '/squads', label: 'nav.squads', icon: Shirt, stage: 2, about: 'soon.squads', area: 'squads' },
-    { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, stage: 4, about: 'soon.transfers', area: 'transfers' },
+    { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, stage: 5, about: 'soon.transfers', area: 'transfers' },
   ] },
   { label: 'nav.group.pro', items: [
     { to: '/attendance', label: 'nav.attendance', icon: ClipboardCheck, stage: 0, about: 'soon.attendance' },

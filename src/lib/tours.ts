@@ -2,8 +2,8 @@ import type { TourMap } from './tour'
 
 /** Which tour belongs to the screen at this address. */
 export function tourKey(path: string): string | null {
-  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents' }
-  return map[path] ?? (path.startsWith('/players/') ? 'player' : null)
+  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts' }
+  return map[path] ?? (path.startsWith('/players/') ? 'player' : path.startsWith('/contracts/') ? 'contract' : null)
 }
 
 export const TOURS: TourMap = {
@@ -29,4 +29,6 @@ export const TOURS: TourMap = {
   files: [{ target: 'page-header', title: 'tour.files.1.t', body: 'tour.files.1.b' }, { target: 'page-actions', title: 'tour.files.2.t', body: 'tour.files.2.b' }],
   sync: [{ target: 'sync-state', title: 'tour.sync.1.t', body: 'tour.sync.1.b' }],
   documents: [{ target: 'page-header', title: 'tour.docs.1.t', body: 'tour.docs.1.b' }],
+  contracts: [{ target: 'page-header', title: 'tour.contracts.1.t', body: 'tour.contracts.1.b' }, { target: 'contracts-filters', title: 'tour.contracts.2.t', body: 'tour.contracts.2.b' }],
+  contract: [{ target: 'page-header', title: 'tour.contract.1.t', body: 'tour.contract.1.b' }],
 }

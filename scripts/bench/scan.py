@@ -25,7 +25,7 @@ SQUAD = [{'player_id': uid(1000 + i), 'full_name': f'{FIRST[i % len(FIRST)]} {LA
           'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
           'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
 PROFILE = {'id': U, 'username': 'bench', 'full_name': 'משתמש בדיקה', 'phone': None, 'role': 'owner', 'status': 'active', 'lang': 'he', 'org_id': uid(1), 'project_id': P,
-           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents'], 'invite_expires_at': None,
+           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract'], 'invite_expires_at': None,
            'invite_accepted_at': '2026-12-01T10:00:00Z', 'approved_at': '2026-12-01T10:00:00Z', 'last_seen_at': '2026-12-13T09:00:00Z', 'created_at': '2026-12-01T10:00:00Z'}
 USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role=r, status=s, last_seen_at=ls, invite_accepted_at=ia)
                      for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
@@ -50,7 +50,24 @@ FILES = [{'id': uid(7000), 'path': 'רשימות שחקנים לדוגמה 2026-
 TABLES.update({'files': FILES, 'sync_state': [{'project_id': P, 'connection': 'not_configured', 'last_sync_at': None, 'last_manual_at': '2026-12-13T18:00:09Z', 'last_error': None}],
     'sync_runs': [{'id': uid(8001), 'kind': 'manual', 'started_at': '2026-12-13T18:00:00Z', 'finished_at': '2026-12-13T18:00:09Z', 'files_seen': 88, 'files_new': 88, 'files_changed': 0, 'rows_read': 751, 'error': None},
                   {'id': uid(8000), 'kind': 'manual', 'started_at': '2026-12-12T11:30:00Z', 'finished_at': None, 'files_seen': 88, 'files_new': 0, 'files_changed': 2, 'rows_read': 0, 'error': '2 files failed'}]})
-RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'touch_last_seen': None, 'tour_seen': None,
+CST = ['active', 'active', 'unsigned', 'ending', 'active', 'ended', 'active', 'unsigned']
+CONTRACTS = [{'id': uid(6000 + i), 'player_id': r['player_id'], 'full_name': r['full_name'], 'team_id': r['team_id'], 'team_name': r['team_name'], 'origin': 'document' if i % 5 == 4 else 'sheet',
+              'signed': [True, True, False, True, None][i % 5], 'sheet_has_contract': [True, False, None][i % 3], 'needs_new': i == 3, 'starts_on': '2026-08-01' if i % 3 == 0 else None,
+              'ends_on': [f'2027-05-31', '2028-05-31', None, '2027-02-28', '2027-06-30', '2026-11-30'][i % 6], 'ends_approx': i % 4 == 1, 'ends_text': ['31.5.27', '5.28', 'סוף עונה', '2.27', '2027', '11.26'][i % 6],
+              'monthly_agorot': None if i % 5 == 4 else [150000, 175000, 80000, 0, 250000][i % 5], 'pay_months': None if i % 5 == 4 else 10, 'season_total_agorot': None if i % 5 == 4 else [1500000, 1750000, 800000, 0, 2500000][i % 5],
+              'documents': [1, 0, 2, 0, 1][i % 5], 'disagreements': 2 if i in (1, 6) else 0, 'state': CST[i % len(CST)]} for i, r in enumerate(SQUAD[:16])]
+C1 = CONTRACTS[1]
+TABLES.update({'contracts': [{'id': C1['id'], 'terms_text': 'פטור ממיסי מועדון. מענק של 2,000 ₪ על עלייה לפלייאוף.'}],
+    'contract_claims': [{'id': uid(6500 + i), 'contract_id': C1['id'], 'field': f, 'source': src, 'origin': o, 'value': v} for i, (f, src, o, v) in enumerate([
+        ('monthly_agorot', 'sheet', 'רשימות שחקנים לדוגמה 2026-27.xls · נוער', '1500'), ('monthly_agorot', 'sheet', 'משכורות לדוגמה.xls · שחקנים', '1750'), ('monthly_agorot', 'manual', '', '175000'),
+        ('season_total_agorot', 'sheet', 'רשימות שחקנים לדוגמה 2026-27.xls · נוער', '15000'), ('season_total_agorot', 'sheet', 'משכורות לדוגמה.xls · שחקנים', '17500'),
+        ('ends_on', 'sheet', 'רשימות שחקנים לדוגמה 2026-27.xls · נוער', '5.28'), ('signed', 'sheet', 'רשימות שחקנים לדוגמה 2026-27.xls · נוער', 'כן')])],
+    'change_log': [{'id': 3, 'contract_id': C1['id'], 'field': 'monthly_agorot', 'old_value': '150000', 'new_value': '175000', 'source': 'manual', 'at': '2026-12-13T19:00:00Z'},
+                   {'id': 2, 'contract_id': C1['id'], 'field': 'ends_on', 'old_value': None, 'new_value': '2028-05-31', 'source': 'sheet', 'at': '2026-12-13T18:00:00Z'},
+                   {'id': 1, 'contract_id': C1['id'], 'field': 'signed', 'old_value': None, 'new_value': 'true', 'source': 'sheet', 'at': '2026-12-13T18:00:00Z'}]})
+for f in FILES:
+    if f['kind'] == 'contract' and f['player_id'] is None: f['player_id'] = C1['player_id']
+RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
        'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'}}
 def jwt():
     b = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
@@ -58,7 +75,7 @@ def jwt():
 AUTH_USER = {'id': U, 'aud': 'authenticated', 'role': 'authenticated', 'email': 'bench@users.haderanext.app', 'app_metadata': {}, 'user_metadata': {}, 'created_at': '2026-12-01T10:00:00Z'}
 SESSION = {'access_token': jwt(), 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(time.time()) + 86400 * 30, 'refresh_token': 'bench', 'user': AUTH_USER}
 SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('player', f"/players/{P0['player_id']}"), ('squads', '/squads'), ('settings', '/settings'),
-           ('files', '/files'), ('sync', '/sync'), ('documents', '/documents'), ('soon-contracts', '/contracts'), ('soon-attendance', '/attendance')]
+           ('files', '/files'), ('sync', '/sync'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('soon-payments', '/payments'), ('soon-attendance', '/attendance')]
 PUBLIC = [('login', '/login'), ('welcome', '/welcome/bench-token')]
 
 async def answer(route):

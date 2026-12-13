@@ -79,6 +79,8 @@ export async function loadFolder(list: File[], opts: { root: string | null; team
   opts.onProgress({ step: 'link', done: 0, total: 1 })
   const link = await supabase.rpc('files_link_players')
   if (!link.error) { const l = link.data as { linked: number; made: number; unknown: number }; sum.linked = l.linked; sum.made = l.made; sum.unknown = l.unknown; sum.players += l.made }
+  // the contracts follow what was just loaded; a field a person decided stays as decided
+  await supabase.rpc('contracts_build')
   return finish(reg.run_id, sum, sheets.length)
 }
 
