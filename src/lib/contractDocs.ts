@@ -180,6 +180,12 @@ export function docMoney(v: unknown): string {
   return String(v ?? '').trim() === '' || !Number.isFinite(n) ? '' : Math.round(n).toLocaleString('en-US')
 }
 const field = (v: string) => `<span class="f">${val(v)}</span>`
+/**
+ * A free-text field that holds only a sum ("5000", "5,000 ₪", "5000 ש״ח") is printed as a sum, with the thousands
+ * separator and the ₪ sign after it, so a bare number never stands in a contract. Any other text is printed as written.
+ */
+export const sumOrText = (v: string): string | { html: string } =>
+  /^\s*₪?\s*\d[\d,]*(\.\d+)?\s*(₪|ש["״]ח|שקלים|שקל)?\s*$/.test(v) ? { html: `${val(docMoney(v))} ₪` } : v
 /** A dictionary sentence with {parts} filled by HTML (each part already passed through val). */
 const fill = (key: Key, parts: Record<string, string>) => esc(t(key)).replace(/\{(\w+)\}/g, (m, k: string) => (k in parts ? parts[k] : m))
 
@@ -208,7 +214,7 @@ export function tokens(kind: Kind, data: Data, ctx: Ctx): Record<string, Tok> {
   if (isYouth(kind)) {
     Object.assign(out, {
       team: s('team'), seasons: s('seasons'), start: docDate(s('start')), end: docDate(s('end')), end_cap: docDate(s('end_cap')), status: s('status'),
-      grant: or('grant', 'doc.none'), envelope: s('envelope'), benefits: s('benefits'), loan_pay: or('loan_pay', 'doc.loanPay'), talk_by: docDate(s('talk_by')),
+      grant: s('grant') ? sumOrText(s('grant')) : t('doc.none'), envelope: s('envelope'), benefits: s('benefits'), loan_pay: or('loan_pay', 'doc.loanPay'), talk_by: docDate(s('talk_by')),
       pt_text: data.pt_on ? { html: fill('doc.pt', { pct: val(pctText(s('pt_pct'))), points: val(s('pt_points')) }) } : t('doc.notIncluded'),
       opt_text: opt(), so_text: so(),
       pay_rows: li(rows('pay_rows').map(r => fill('doc.payRow', { season: val(r.season), amount: money(r.amount), months: val(r.months), count: val(r.count) }))),
@@ -217,14 +223,14 @@ export function tokens(kind: Kind, data: Data, ctx: Ctx): Record<string, Tok> {
     if (kind === 'youth-minor') out.translator = s('translator')
   }
   if (kind === 'senior') Object.assign(out, {
-    form_date: docDate(s('form_date')), seasons: s('seasons'), start: docDate(s('start')), end: docDate(s('end')), grant: or('grant', 'doc.none'),
+    form_date: docDate(s('form_date')), seasons: s('seasons'), start: docDate(s('start')), end: docDate(s('end')), grant: s('grant') ? sumOrText(s('grant')) : t('doc.none'),
     bonuses: s('bonuses'), benefits: s('benefits'), release_text: or('release_text', 'doc.notSet'), opt_text: opt(), so_text: so(),
     salary_rows: li(rows('salary_rows').map(r => fill('doc.salaryRow', { season: val(r.season), amount: money(r.amount), count: val(r.count) }))),
   })
   if (kind === 'loan') {
     for (const side of ['lender', 'borrower']) for (const p of ['name', 'reg', 'addr', 'signers']) out[`${side}_${p}`] = s(`${side}_${p}`)
     Object.assign(out, {
-      guardians: s('guardians'), loan_from: docDate(s('loan_from')), loan_to: docDate(s('loan_to')), loan_fee: or('loan_fee', 'doc.noFee'),
+      guardians: s('guardians'), loan_from: docDate(s('loan_from')), loan_to: docDate(s('loan_to')), loan_fee: s('loan_fee') ? sumOrText(s('loan_fee')) : t('doc.noFee'),
       pay_share: s('pay_share'), insurance_by: s('insurance_by'), recall_text: or('recall_text', 'doc.notIncluded'), buy_text: or('buy_text', 'doc.notIncluded'),
     })
   }
