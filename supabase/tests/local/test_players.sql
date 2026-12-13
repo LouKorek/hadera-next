@@ -42,7 +42,7 @@ begin
   perform pg_temp.ok('identity numbers are closed to a coach', v_n = 0);
   reset role;
   begin perform public.import_sheet_rows('x.xls', '[]'); perform pg_temp.ok('a coach cannot load a file', false);
-  exception when others then perform pg_temp.ok('a coach cannot load a file', sqlerrm = 'not_allowed'); end;
+  exception when others then perform pg_temp.ok('a coach cannot load a file', sqlerrm = 'err.admin_only'); end;
   perform pg_temp.as_user(v_owner);
   v_res := public.import_sheet_rows('x.xls', '[{"sheet":"s","kind":"roster","key":"000000018","roster":{"full_name":"דוגמה ראשון","id_number":"000000018","team":"נוער"},"data":{"monthly":1}},{"sheet":"s","kind":"staff_pay","key":"a b","roster":null,"data":{"role":"מאמן"}}]');
   perform pg_temp.ok('an admin loads a file: rows kept, players found', (v_res->>'rows')::int = 2

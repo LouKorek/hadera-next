@@ -25,7 +25,7 @@ SQUAD = [{'player_id': uid(1000 + i), 'full_name': f'{FIRST[i % len(FIRST)]} {LA
           'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
           'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
 PROFILE = {'id': U, 'username': 'bench', 'full_name': 'משתמש בדיקה', 'phone': None, 'role': 'owner', 'status': 'active', 'lang': 'he', 'org_id': uid(1), 'project_id': P,
-           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings'], 'invite_expires_at': None,
+           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents'], 'invite_expires_at': None,
            'invite_accepted_at': '2026-12-01T10:00:00Z', 'approved_at': '2026-12-01T10:00:00Z', 'last_seen_at': '2026-12-13T09:00:00Z', 'created_at': '2026-12-01T10:00:00Z'}
 USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role=r, status=s, last_seen_at=ls, invite_accepted_at=ia)
                      for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
@@ -43,6 +43,13 @@ TABLES = {
     'player_private': [{'player_id': P0['player_id'], 'id_number': '000000018', 'address': 'רחוב לדוגמה 1, חדרה'}],
     'player_guardians': [{'id': uid(9001), 'player_id': P0['player_id'], 'full_name': 'הורה לדוגמה', 'relation': 'parent', 'phone': '050-0000000'}],
 }
+FILES = [{'id': uid(7000), 'path': 'רשימות שחקנים לדוגמה 2026-27.xls', 'name': 'רשימות שחקנים לדוגמה 2026-27.xls', 'folder': None, 'player_folder': None, 'kind': 'sheet', 'size': 184320, 'modified_at': '2026-12-01T09:00:00Z', 'player_id': None, 'storage_path': 'x/1.xls', 'uploaded_at': '2026-12-13T18:00:00Z', 'read_at': '2026-12-13T18:00:05Z', 'rows_read': 194}] + [
+    {'id': uid(7001 + i), 'path': f"חוזי נוער לדוגמה/{r['full_name']}/הסכם שחקן {i + 1}.pdf", 'name': f'הסכם שחקן קטין - סריקה {i + 1}.pdf', 'folder': 'חוזי נוער לדוגמה', 'player_folder': r['full_name'], 'kind': 'contract',
+     'size': 900000 + i * 173000, 'modified_at': f'2026-11-{10 + i:02d}T09:00:00Z', 'player_id': r['player_id'] if i % 4 else None, 'storage_path': f'x/{i}.pdf', 'uploaded_at': '2026-12-13T18:00:00Z' if i != 5 else None, 'read_at': None, 'rows_read': None, 'removed_at': None}
+    for i, r in enumerate(SQUAD[:9])]
+TABLES.update({'files': FILES, 'sync_state': [{'project_id': P, 'connection': 'not_configured', 'last_sync_at': None, 'last_manual_at': '2026-12-13T18:00:09Z', 'last_error': None}],
+    'sync_runs': [{'id': uid(8001), 'kind': 'manual', 'started_at': '2026-12-13T18:00:00Z', 'finished_at': '2026-12-13T18:00:09Z', 'files_seen': 88, 'files_new': 88, 'files_changed': 0, 'rows_read': 751, 'error': None},
+                  {'id': uid(8000), 'kind': 'manual', 'started_at': '2026-12-12T11:30:00Z', 'finished_at': None, 'files_seen': 88, 'files_new': 0, 'files_changed': 2, 'rows_read': 0, 'error': '2 files failed'}]})
 RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'touch_last_seen': None, 'tour_seen': None,
        'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'}}
 def jwt():
@@ -51,7 +58,7 @@ def jwt():
 AUTH_USER = {'id': U, 'aud': 'authenticated', 'role': 'authenticated', 'email': 'bench@users.haderanext.app', 'app_metadata': {}, 'user_metadata': {}, 'created_at': '2026-12-01T10:00:00Z'}
 SESSION = {'access_token': jwt(), 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(time.time()) + 86400 * 30, 'refresh_token': 'bench', 'user': AUTH_USER}
 SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('player', f"/players/{P0['player_id']}"), ('squads', '/squads'), ('settings', '/settings'),
-           ('soon-contracts', '/contracts'), ('soon-attendance', '/attendance')]
+           ('files', '/files'), ('sync', '/sync'), ('documents', '/documents'), ('soon-contracts', '/contracts'), ('soon-attendance', '/attendance')]
 PUBLIC = [('login', '/login'), ('welcome', '/welcome/bench-token')]
 
 async def answer(route):
@@ -65,6 +72,7 @@ async def answer(route):
     rows = TABLES.get(name, [])
     for k, v in q.items():
         if v[0].startswith('eq.'): rows = [r for r in rows if str(r.get(k)).lower() == v[0][3:].lower()]
+        if v[0] == 'is.null': rows = [r for r in rows if r.get(k) is None]
     if req.method == 'HEAD':
         return await route.fulfill(status=200, headers={'content-range': f'0-0/{len(rows)}'})
     if req.method != 'GET': return await route.fulfill(status=200, content_type='application/json', body='[]')

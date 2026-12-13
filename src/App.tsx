@@ -23,6 +23,9 @@ const PlayersPage = page(() => import('./pages/Players'))
 const PlayerPage = page(() => import('./pages/Player'))
 const SquadsPage = page(() => import('./pages/Squads'))
 const SettingsPage = page(() => import('./pages/Settings'))
+const FilesPage = page(() => import('./pages/Files'))
+const SyncPage = page(() => import('./pages/Sync'))
+const DocumentsPage = page(() => import('./pages/Documents'))
 
 export default function App() {
   const { loading, session, profile, can } = useAuth()
@@ -49,6 +52,9 @@ export default function App() {
         <Route path="players/:id" element={<Need ok={can('players')}><Suspense fallback={<Spinner />}><PlayerPage /></Suspense></Need>} />
         <Route path="squads" element={<Need ok={can('squads')}><Suspense fallback={<Spinner />}><SquadsPage /></Suspense></Need>} />
         <Route path="settings" element={<Need ok={admin}><Suspense fallback={<Spinner />}><SettingsPage /></Suspense></Need>} />
+        <Route path="files" element={<Need ok={can('files')}><Suspense fallback={<Spinner />}><FilesPage /></Suspense></Need>} />
+        <Route path="sync" element={<Need ok={admin}><Suspense fallback={<Spinner />}><SyncPage /></Suspense></Need>} />
+        <Route path="documents" element={<Need ok={can('documents')}><Suspense fallback={<Spinner />}><DocumentsPage /></Suspense></Need>} />
         {/* every screen of the system has an address from the first day; one that is not built yet says what it will hold */}
         {ALL_ITEMS.filter(i => stateOf(i) !== 'live').map(i => (
           <Route key={i.to} path={i.to.slice(1)} element={<Need ok={(!i.adminOnly || admin) && (!i.area || can(i.area))}><ComingSoon item={i} /></Need>} />
