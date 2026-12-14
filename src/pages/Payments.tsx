@@ -208,6 +208,13 @@ export default function PaymentsPage() {
                   <MonthStrip months={months} cells={mo => cellOf(r, mo)} today={today} onOpen={mo => setOpen({ player: r.player_id, month: mo })} />
                 </Card>
               ))}
+              {st && (
+                <div data-total="phone" role="status" className="sticky bottom-[max(0.5rem,var(--safe-bottom))] z-10 grid grid-cols-3 gap-2 rounded-xl border border-line-2 bg-card px-3 py-2 text-center text-xs text-muted shadow-lg print:static print:shadow-none">
+                  <div>{t('pay.bar.due')}<bdi className="num block whitespace-nowrap text-[15px] font-bold text-text">{M(st.due_to_date_agorot)}</bdi></div>
+                  <div>{t('pay.stat.paid')}<bdi className="num block whitespace-nowrap text-[15px] font-bold text-text">{M(st.paid_agorot)}</bdi></div>
+                  <div>{t('pay.stat.open')}<bdi className={cx('num block whitespace-nowrap text-[15px] font-bold', (st.open_agorot ?? 0) > 0 ? 'text-brand' : 'text-text')}>{M(st.open_agorot)}</bdi></div>
+                </div>
+              )}
             </div>
           ) : (
             <Card data-tour="pay-table" data-fill-grow>

@@ -112,6 +112,7 @@ export default function ContractPage() {
   const navigate = useNavigate()
   const [c, setC] = useState<ContractRow | null | undefined>(undefined)
   const [terms, setTerms] = useState('')
+  const [totalComputed, setTotalComputed] = useState(false)
   const [claims, setClaims] = useState<Claim[]>([])
   const [log, setLog] = useState<Change[]>([])
   const [files, setFiles] = useState<FileRow[]>([])
@@ -126,7 +127,7 @@ export default function ContractPage() {
     if (!id || !season) return
     const [list, row, cl, lg, pt, kc] = await Promise.all([
       read(supabase.rpc('contracts_list', { p_season: season.id })),
-      read(supabase.from('contracts').select('terms_text').eq('id', id).maybeSingle()),
+      read(supabase.from('contracts').select('terms_text, season_total_computed').eq('id', id).maybeSingle()),
       read(supabase.from('contract_claims').select('id, field, source, origin, value').eq('contract_id', id).order('field')),
       read(supabase.from('change_log').select('id, field, old_value, new_value, source, at').eq('contract_id', id).order('at', { ascending: false }).limit(100)),
       seesPay ? read(supabase.rpc('payments_table', { p_season: season.id })) : Promise.resolve({ data: [] }),
@@ -135,7 +136,7 @@ export default function ContractPage() {
     if (kc.error) setErr(tErr(kc.error))
     setClauses((kc.data as ClauseRow[]) ?? [])
     const me = ((list.data as ContractRow[]) ?? []).find(x => x.id === id) ?? null
-    setTerms((row.data as { terms_text: string | null } | null)?.terms_text ?? ''); setClaims((cl.data as Claim[]) ?? []); setLog((lg.data as Change[]) ?? [])
+    setTerms((row.data as { terms_text: string | null } | null)?.terms_text ?? ''); setTotalComputed((row.data as { season_total_computed?: boolean } | null)?.season_total_computed === true); setClaims((cl.data as Claim[]) ?? []); setLog((lg.data as Change[]) ?? [])
     if (me) { const f = await read(supabase.from('files').select(FILE_COLS).eq('player_id', me.player_id).eq('kind', 'contract').is('removed_at', null).order('path')); setFiles((f.data as FileRow[]) ?? []) }
     setPay(me ? ((pt.data as PayRow[]) ?? []).find(x => x.player_id === me.player_id) ?? null : null)
     setC(me)
@@ -180,6 +181,7 @@ export default function ContractPage() {
             <Row label={t('contracts.months')}><span className="num">{c.pay_months ?? '–'}</span></Row>
             <Row label={t('contracts.total')}><bdi className="num">{nis(c.season_total_agorot)}</bdi></Row>
           </dl>
+          {totalComputed && c.season_total_agorot != null && <p className="mt-3 text-sm text-muted">{t('contract.totalComputed')}</p>}
           {c.origin === 'document' && c.monthly_agorot == null && <p className="mt-3 text-sm text-muted">{t('contract.payHint')}</p>}
         </Card>
         <Card className="p-5">

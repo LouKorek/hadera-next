@@ -1028,4 +1028,6 @@ export const he = {
   // what stays in view (the frozen header, filters and table frames)
   'frame.filtered': 'מסונן:', 'frame.change': 'שינוי', 'frame.offline': 'אין חיבור לרשת',
   'frame.table': 'טבלה: {name}. אפשר לגלול בה לכל הכיוונים',
+  'contract.totalComputed': 'הסך לעונה מחושב: שכר חודשי כפול מספר החודשים. אף מקור לא כותב אותו במפורש.',
+  'pay.bar.due': 'מגיע עד היום',
 } as const

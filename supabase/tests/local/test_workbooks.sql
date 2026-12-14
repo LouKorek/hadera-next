@@ -385,10 +385,10 @@ begin
     and exists (select 1 from public.payments where player_id = d and month = '2026-09-01' and source = 'manual' and amount_agorot = 1200000 and created_by = v_fin and note like 'מחוברת Excel של המערכת%'));
   perform pg_temp.as_user(v_owner);
   perform pg_temp.round(v_proj);
-  perform pg_temp.read(v_proj, k_youth, pg_temp.cell(pg_temp.back(v_proj, k_youth), b, 'season_total_agorot', '1100000'));
+  perform pg_temp.read(v_proj, k_youth, pg_temp.cell(pg_temp.back(v_proj, k_youth), b, 'season_total_agorot', '1234500'));   -- not the computed total (monthly x months)
   select * into e from pg_temp.edits(k_youth);
   s := pg_temp.try_as('authenticated', v_fin, format('select public.review_decide(%L, %L)::text', (pg_temp.item(e.id)).id, 'accept'));
-  perform pg_temp.ok('finance cannot decide a contract from the workbook', s = 'ERROR err.not_allowed' and (select season_total_agorot from public.contracts where id = cb) is null);
+  perform pg_temp.ok('finance cannot decide a contract from the workbook', s = 'ERROR err.not_allowed' and (select season_total_agorot from public.contracts where id = cb) is distinct from 1234500);
   perform pg_temp.as_user(v_owner);
   perform public.review_decide((pg_temp.item(e.id)).id, 'dismiss');
   perform pg_temp.round(v_proj);
