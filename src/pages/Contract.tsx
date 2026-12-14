@@ -106,6 +106,9 @@ function ClauseStatusWindow({ k, name, onClose, onSaved }: { k: ClauseRow; name:
   )
 }
 
+/** a date a source gave as 2027-05-30 is shown the way every date is shown (30.05.2027); anything else stays as the source wrote it */
+const isoDay = (v: string | null): string | null => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v ?? ''); return m ? `${m[3]}.${m[2]}.${m[1]}` : null }
+
 export default function ContractPage() {
   const { id } = useParams()
   const { season, can } = useAuth()
@@ -263,7 +266,7 @@ export default function ContractPage() {
                     <Td className="font-bold">{fieldName(x.field)}{differing.has(x.field) && x.source === 'sheet' && <span className="ms-2 text-xs font-normal text-warn">{t('contract.differs')}</span>}</Td>
                     <Td>{t(`contract.src.${x.source}` as Key)}</Td>
                     <Td className="max-w-[340px] text-muted"><bdi className="break-words">{x.origin || '–'}</bdi></Td>
-                    <Td><bdi className="num">{x.source === 'manual' ? showField(x.field, x.value) : x.field.endsWith('_agorot') && x.value ? `₪ ${Number(x.value).toLocaleString('he-IL')}` : x.value ?? '–'}</bdi></Td>
+                    <Td><bdi className="num">{x.source === 'manual' ? showField(x.field, x.value) : x.field.endsWith('_agorot') && x.value ? `₪ ${Number(x.value).toLocaleString('he-IL')}` : isoDay(x.value) ?? x.value ?? '–'}</bdi></Td>
                   </tr>
                 ))}
               </tbody>
