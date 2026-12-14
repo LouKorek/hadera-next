@@ -34,8 +34,11 @@ const BODY = 9
 // text: at the reading side, wrapped · mid: short words, centred · the rest: numbers and dates, centred, read left to right
 type Value = 'text' | 'mid' | 'int' | 'money' | 'money2' | 'date' | 'num'
 const VALUES: Value[] = ['text', 'mid', 'int', 'money', 'money2', 'date', 'num']
-const FMT: Record<Value, number> = { text: 0, mid: 0, int: 3, money: 165, money2: 166, date: 164, num: 167 }
+// num: Excel's own General (10 and 9.5 as they are); a format of optional decimals would leave a dot after a whole number ("10.")
+const FMT: Record<Value, number> = { text: 0, mid: 0, int: 3, money: 165, money2: 166, date: 164, num: 0 }
 // heights in points: one line of the table's type, and what each kind of row starts from
+// the least a table's width may be, in characters; and how much wider than the table's type a bold title of 20 and the small print of 9.5 are drawn
+const MIN_WIDTH = 64, TITLE_WIDE = 20 / 11 * 1.08, SMALL_WIDE = 9.5 / 11
 const LEADING = 14.25, H = { plain: 22, team: 24, all: 28, head: 30, band: 34, title: 42, meta: 17, summary: 26 } as const
 const styleOf = (row: 0 | 1 | 2 | 3, v: Value) => BODY + row * VALUES.length + VALUES.indexOf(v)
 
@@ -54,7 +57,7 @@ function stylesXml(): string {
   const xf = (o: { fmt?: number; font?: number; fill?: number; border?: number; h?: string; wrap?: boolean; indent?: number; ltr?: boolean }) =>
     `<xf numFmtId="${o.fmt ?? 0}" fontId="${o.font ?? 0}" fillId="${o.fill ?? 0}" borderId="${o.border ?? 0}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">`
     + `<alignment${o.h ? ` horizontal="${o.h}"` : ''} vertical="center"${o.wrap ? ' wrapText="1"' : ''}${o.indent ? ` indent="${o.indent}"` : ''} readingOrder="${o.ltr ? 1 : 2}"/></xf>`
-  const xfs = [xf({}), xf({ font: 2, fill: 2, h: 'right', indent: 1 }), xf({ font: 3, h: 'right', border: 3 }), xf({ font: 4, h: 'right' }),
+  const xfs = [xf({}), xf({ font: 2, fill: 2, h: 'right', indent: 1 }), xf({ font: 3, h: 'right', border: 3, wrap: true }), xf({ font: 4, h: 'right', wrap: true }),
     xf({ font: 1, fill: 5, h: 'right', wrap: true, indent: 1 }), xf({ font: 5, fill: 3, border: 1, h: 'center', wrap: true }),
     xf({ border: 1, h: 'right', wrap: true, indent: 1 }), xf({ font: 1, border: 1, h: 'right', wrap: true, indent: 1 }),
     xf({ font: 5, fill: 3, border: 1, h: 'right', wrap: true, indent: 1 })]
@@ -62,7 +65,7 @@ function stylesXml(): string {
   const rows = [{ font: 0, fill: 0, border: 1 }, { font: 0, fill: 4, border: 1 }, { font: 1, fill: 5, border: 1 }, { font: 6, fill: 6, border: 2 }]
   for (const r of rows) for (const v of VALUES) xfs.push(v === 'text' ? xf({ ...r, h: 'right', wrap: true, indent: 1 }) : v === 'mid' ? xf({ ...r, h: 'center', wrap: true }) : xf({ ...r, fmt: FMT[v], h: 'center', ltr: true }))
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="${MAIN}">`
-    + '<numFmts count="4"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/><numFmt numFmtId="165" formatCode="&quot;₪&quot; #,##0"/><numFmt numFmtId="166" formatCode="&quot;₪&quot; #,##0.00"/><numFmt numFmtId="167" formatCode="#,##0.##"/></numFmts>'
+    + '<numFmts count="3"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/><numFmt numFmtId="165" formatCode="&quot;₪&quot; #,##0"/><numFmt numFmtId="166" formatCode="&quot;₪&quot; #,##0.00"/></numFmts>'
     + `<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders>`
     + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
     + `<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
@@ -161,15 +164,20 @@ function sheetXml(m: Model, sec: Section, first: boolean): Built {
   const h = m.head, w = Math.max(sec.cols.length, 1), merges: string[] = [], rows: string[] = []
   const aligns = colAligns(sec)
   const kinds = sec.cols.map((c, i) => valueOf(c.type, sec.rows.map(r => r.cells[i]), aligns[i] === 'mid'))
-  const widths = sec.cols.map((c, i) => widthOf(c, kinds[i], sec.rows.map(r => r.cells[i])))
-  const chars = widths.reduce((a, x) => a + x, 0) || 60
+  let widths = sec.cols.map((c, i) => widthOf(c, kinds[i], sec.rows.map(r => r.cells[i])))
+  // a table of two or three narrow columns is opened up to a width the lines above it can be read in
+  const natural = widths.reduce((a, x) => a + x, 0)
+  if (natural > 0 && natural < MIN_WIDTH) widths = widths.map(x => Math.ceil(x * MIN_WIDTH / natural))
+  const chars = widths.reduce((a, x) => a + x, 0) || MIN_WIDTH
+  const title = sec.title ? `${h.title} · ${sec.title}` : h.title
+  const filters = `${t('rep.h.filters')}: ${filterWords(h)}`, exported = t('rep.h.exported', { when: whenText(h.generated_at), by: h.by })
   const heights: number[] = []   // every row's height, in order: what the page set-up is worked out from
   const tall = (x: number) => { heights.push(x); return x }
   let n = 1
   rows.push(across(n++, w, h.club, S.band, tall(H.band), merges))
-  rows.push(across(n++, w, sec.title ? `${h.title} · ${sec.title}` : h.title, S.title, tall(H.title), merges))
-  rows.push(across(n++, w, `${t('rep.h.filters')}: ${filterWords(h)}`, S.meta, tall(H.meta), merges))
-  rows.push(across(n++, w, t('rep.h.exported', { when: whenText(h.generated_at), by: h.by }), S.meta, tall(H.meta), merges))
+  rows.push(across(n++, w, title, S.title, tall(H.title + (linesOf(title, chars / TITLE_WIDE, 1) - 1) * 26), merges))
+  rows.push(across(n++, w, filters, S.meta, tall(H.meta + (linesOf(filters, chars / SMALL_WIDE, 1) - 1) * 12.5), merges))
+  rows.push(across(n++, w, exported, S.meta, tall(H.meta + (linesOf(exported, chars / SMALL_WIDE, 1) - 1) * 12.5), merges))
   if (m.summary.length) {
     // a figure never leaves its name: the spaces inside "name: figure" do not break, so the line wraps only between two
     // of them, and what is between them is a gap and nothing else (a dot would be left alone at the end of a line)
@@ -188,7 +196,10 @@ function sheetXml(m: Model, sec: Section, first: boolean): Built {
   }
   const cols = widths.map((x, i) => `<col min="${i + 1}" max="${i + 1}" width="${x}" customWidth="1"/>`).join('')
   const pane = `<pane ySplit="${head}" topLeftCell="A${head + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${head + 1}" sqref="A${head + 1}"/>`
-  const foot = `&amp;C&amp;8${xmlText(`${t('rep.page')} &P ${t('rep.pageOf')} &N`)}&amp;R&amp;8${xmlText(`${h.club} · ${h.title}`.replace(/&/g, '&&'))}&amp;L&amp;8${xmlText(whenText(h.generated_at))}`
+  // The font's name closes the size before the text: without it Excel reads the digits that follow as part of the size
+  // ("&8" and then "14.12.2026" is size 814), and prints the rest of the date across the whole page.
+  const small = '&amp;8&amp;&quot;Arial,Regular&quot;'
+  const foot = `&amp;C${small}${xmlText(`${t('rep.page')} &P ${t('rep.pageOf')} &N`)}&amp;R${small}${xmlText(`${h.club} · ${h.title}`.replace(/&/g, '&&'))}&amp;L${small}${xmlText(whenText(h.generated_at).replace(/&/g, '&&'))}`
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">`
     + '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
     + `<dimension ref="A1:${colName(w - 1)}${n - 1}"/><sheetViews><sheetView showGridLines="0" rightToLeft="1"${first ? ' tabSelected="1"' : ''} workbookViewId="0">${pane}</sheetView></sheetViews>`
@@ -205,7 +216,8 @@ function explainXml(m: Model): string {
   let n = 1
   const intro = t('rep.explainIntro')
   rows.push(across(n++, 2, m.head.club, S.band, H.band, merges))
-  rows.push(across(n++, 2, `${m.head.title} · ${t('rep.explainSheet')}`, S.title, H.title, merges))
+  const title = `${m.head.title} · ${t('rep.explainSheet')}`
+  rows.push(across(n++, 2, title, S.title, H.title + (linesOf(title, 122 / TITLE_WIDE, 1) - 1) * 26, merges))
   rows.push(across(n++, 2, intro, S.summary, H.summary + (linesOf(intro, 122 / 1.08) - 1) * LEADING, merges))
   rows.push(`<row r="${n++}" ht="10" customHeight="1"/>`)
   const head = n
