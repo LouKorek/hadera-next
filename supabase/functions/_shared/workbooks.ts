@@ -113,7 +113,7 @@ export type WriteOp =
   | { kind: 'put-item'; item: string; parent: string; etag: string; body: Uint8Array }
 const SEND = Symbol('guarded')
 export interface Guarded { readonly [SEND]: true; url: string; method: 'POST' | 'PUT'; headers: Record<string, string>; body: string | Uint8Array }
-export class WriteRefused extends Error { constructor(public why: string) { super('err.workbook_refused') } }
+export class WriteRefused extends Error { why: string; constructor(why: string) { super('err.workbook_refused'); this.why = why } }
 export const isGuarded = (x: unknown): x is Guarded => !!x && typeof x === 'object' && (x as Record<symbol, unknown>)[SEND] === true
 const enc = encodeURIComponent
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

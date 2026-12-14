@@ -25,3 +25,9 @@ notch and a home bar), what a window of a phone's size does not show: a finger s
 sideways with its header, names and totals in place; nothing of the app under the notch or the home bar; the
 assistant's box and Send button in view with the keyboard up; and every step of every screen's guided tour in view,
 clear of the tour's card and of the frozen header. It is Chrome emulating a phone, not Safari on an iPhone.
+
+## The files a report hands out
+
+`bash scripts/bench/run-reports.sh [report,report]` saves every report's Excel file and PDF as a person gets them
+(`/tmp/hn-bench/reports`), from the invented data. The PDF is printed the way a print window with "background
+graphics" off prints it. Look at them before a change to `src/lib/reportXlsx.ts` or `src/lib/reportPdf.ts` goes up.

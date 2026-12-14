@@ -510,7 +510,7 @@ SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('pl
            ('files', '/files'), ('sync', '/sync'), ('sync-off', '/sync?bench=off'), ('sync-failing', '/sync?bench=failing'), ('sync-wb-confirm', '/sync?bench=off', 'wbconfirm'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('contract-drafts', '/contracts/drafts'), ('contract-draft', f"/contracts/drafts/{uid(5001)}"),
            ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('payments', '/payments'), ('liabilities', '/liabilities'), ('review', '/review'),
            ('review-select', '/review', 'select'), ('review-bulk', '/review', 'bulk'), ('deadlines', '/deadlines'), ('transfers', '/transfers'),
-           ('notifications', '/notifications'), ('notif-prefs-off', '/notifications?tab=prefs', 'push:off'), ('notif-prefs-on', '/notifications?tab=prefs', 'push:on'),
+           ('notifications', '/notifications'), ('notif-list-off', '/notifications', 'push:off'), ('notif-list-blocked', '/notifications', 'push:blocked'), ('notif-prefs-off', '/notifications?tab=prefs', 'push:off'), ('notif-prefs-on', '/notifications?tab=prefs', 'push:on'),
            ('notif-prefs-blocked', '/notifications?tab=prefs', 'push:blocked'), ('notif-prefs-unsupported', '/notifications?tab=prefs', 'push:unsupported'),
            ('notif-defaults', '/notifications?tab=defaults'), ('bell', '/', 'bell'), ('bell-review', '/review', 'bell'), ('soon-attendance', '/attendance'),
            ('reports', '/reports'), ('reports-schedule', '/reports?r=pay_schedule'), ('reports-paid', f"/reports?r=paid_vs_due&team={TEAMS[1]['id']}&from=2026-08-01&to=2026-11-01"),

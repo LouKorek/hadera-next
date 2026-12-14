@@ -1,4 +1,5 @@
 // A report as a PDF: a print page in Hebrew, right to left, in the app's font, with the club's crest and the title
+// (colours are printed as they are, whatever the print window's "background graphics" box says),
 // block, a table whose header repeats on every page, landscape for wide tables, and "עמוד X מתוך Y" at the foot of
 // every page. Printed the same way as the contract documents (a hidden frame; the title is the file name offered).
 import { printDocument } from './contractDocs'
@@ -25,7 +26,7 @@ export function reportHtml(m: Model): string {
 @page{size:A4 ${m.wide ? 'landscape' : 'portrait'};margin:14mm 12mm 16mm 12mm;
   @bottom-center{content:"עמוד " counter(page) " מתוך " counter(pages);font-family:'Heebo Variable',Arial,sans-serif;font-size:8pt;color:#666}
   @bottom-right{content:"${foot}";font-family:'Heebo Variable',Arial,sans-serif;font-size:8pt;color:#666}}
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html{direction:rtl}
 body{font-family:'Heebo Variable','Arial Hebrew',Arial,sans-serif;font-size:9.5pt;color:#1b1b1f;margin:0}
 header{display:flex;align-items:center;gap:12px;border-block-end:2.5px solid #C0181E;padding-block-end:8px;margin-block-end:10px}
@@ -33,18 +34,19 @@ header img{width:46px;height:46px}
 header .club{font-weight:700;font-size:12pt}
 header .title{font-weight:800;font-size:16pt;line-height:1.15}
 header .meta{margin-inline-start:auto;text-align:end;font-size:8.5pt;color:#555;line-height:1.5}
-.summary{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 10px;font-size:9pt}
+.summary{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 10px;font-size:9pt;background:#F3F0EA;padding:6px 10px;border-radius:4px}
 .summary b{font-weight:700}
 h2{font-size:11pt;margin:14px 0 6px;break-after:avoid}
 table{width:100%;border-collapse:collapse;font-size:8.6pt}
 thead{display:table-header-group}
-th{background:#EDEAE4;font-weight:700;text-align:start;padding:5px 6px;border-block-end:1px solid #bbb;vertical-align:bottom}
+th{background:#1B1B1F;color:#fff;font-weight:700;text-align:start;padding:6px 6px;vertical-align:middle}
+tbody tr:nth-child(even) td{background:#FAF8F5}
 td{padding:4px 6px;border-block-end:1px solid #e3e0da;vertical-align:top;text-align:start}
 tr{break-inside:avoid}
 td.n,th.n{text-align:end;white-space:nowrap;unicode-bidi:plaintext}
 td.n{font-variant-numeric:tabular-nums}
-tr.team td{font-weight:700;background:#f7f5f1}
-tr.all td{font-weight:800;background:#EDEAE4;border-block-start:1.5px solid #888}
+tbody tr.team td{font-weight:700;background:#F3F0EA}
+tbody tr.all td{font-weight:800;background:#E4DFD6;border-block-start:1.5px solid #1B1B1F}
 .empty{color:#666;font-size:9pt;margin:4px 0 8px}
 .note{color:#666;font-size:8pt;margin-top:12px}`
   const table = m.sections.map(s => {

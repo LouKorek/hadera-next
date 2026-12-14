@@ -15,6 +15,39 @@ import { t, tErr } from '../i18n'
 type Tab = 'list' | 'prefs' | 'defaults'
 const PAGE = 30
 
+// ───────── turning Push on, where a person looks first ─────────
+/** On the list itself, while this device gets no Push: says so and turns it on from here (the full card is on "מה לקבל"). */
+function PushNudge() {
+  const [state, setState] = useState<PushState>('loading')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
+  const [, setParams] = useSearchParams()
+  useEffect(() => { pushState().then(setState).catch(() => setState('unsupported')) }, [])
+  const more = () => setParams(p => { const n = new URLSearchParams(p); n.set('tab', 'prefs'); return n })
+  async function on() {
+    setBusy(true); setMsg(null)
+    try { await pushOn(); setMsg({ tone: 'good', text: t('push.nudge.done') }); setState('on') }
+    catch (e) { setMsg({ tone: 'bad', text: pushErr(e) }); setState(await pushState().catch(() => 'unsupported' as PushState)) }
+    finally { setBusy(false) }
+  }
+  if (msg?.tone === 'good') return <div className="mb-4"><Alert tone="good">{msg.text}</Alert></div>
+  if (state !== 'off' && state !== 'blocked' && state !== 'ios-install') return null
+  return (
+    <Card data-tour="nt-nudge" className="mb-4 flex flex-col gap-3 border-brand/30 bg-brand-soft/40 p-4 sm:flex-row sm:items-center">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card text-brand-dark"><BellRing size={19} /></span>
+      <div className="min-w-0 flex-1">
+        <div className="font-bold">{t('push.nudge.t')}</div>
+        <p className="mt-0.5 text-sm leading-relaxed text-muted">{state === 'off' ? t('push.nudge.b') : t(`push.st.${state}`)}</p>
+        {msg && <p className="mt-1 text-sm font-semibold text-danger">{msg.text}</p>}
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {state === 'off' && <Button variant="primary" loading={busy} disabled={busy} onClick={on}><BellRing size={16} />{t('push.on')}</Button>}
+        <Button onClick={more}>{t('push.nudge.more')}</Button>
+      </div>
+    </Card>
+  )
+}
+
 // ───────── the list ─────────
 function ListTab() {
   const { unread, version, markRead, markAll } = useNotify()
@@ -48,6 +81,7 @@ function ListTab() {
 
   return (
     <>
+      <PushNudge />
       <PageTools data-tour="nt-filters" className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <Segmented value={only} onChange={setOnly} options={[{ value: 'all' as const, label: t('nt.f.all') }, { value: 'unread' as const, label: t('nt.f.unread'), count: unread }]} />
         <Select value={grp} onChange={e => setGrp(e.target.value as NotifGroup | '')} className="sm:w-52" aria-label={t('nt.group')}>
