@@ -25,7 +25,7 @@ SQUAD = [{'player_id': uid(1000 + i), 'name_check': i % 9 == 0, 'full_name': f'{
           'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
           'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
 PROFILE = {'id': U, 'username': 'bench', 'full_name': 'משתמש בדיקה', 'phone': None, 'role': 'owner', 'status': 'active', 'lang': 'he', 'org_id': uid(1), 'project_id': P,
-           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities', 'review', 'doc-reading'], 'invite_expires_at': None,
+           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities', 'review', 'doc-reading', 'deadlines', 'transfers', 'contract-clauses'], 'invite_expires_at': None,
            'invite_accepted_at': '2026-12-01T10:00:00Z', 'approved_at': '2026-12-01T10:00:00Z', 'last_seen_at': '2026-12-13T09:00:00Z', 'created_at': '2026-12-01T10:00:00Z'}
 USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role=r, status=s, last_seen_at=ls, invite_accepted_at=ia)
                      for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
@@ -173,16 +173,63 @@ REVIEW = [
     ri(14, 'name_check', 'low', P0['player_id'], data={'name': P0['full_name']}),
     ri(15, 'needs_contract', 'medium', C[7]['player_id'], C[7]['id'], status='done', note='נשלח לחתימה'),
     ri(16, 'name_check', 'low', SQUAD[9]['player_id'], data={'name': SQUAD[9]['full_name']}, status='dismissed', note='השם נכון'),
+    # stage 6b: more values of one document (taken together), and an option whose last day is near
+    ri(17, 'doc_fill', 'medium', C[0]['player_id'], C[0]['id'], CFILES[0], {'field': 'pay_months', 'value': '10', 'norm': '10', 'confidence': 'medium', 'binding': True}),
+    ri(18, 'doc_differs', 'high', C[0]['player_id'], C[0]['id'], CFILES[0], {'field': 'ends_on', 'value': '2028-06-30', 'norm': '2028-06-30', 'confidence': 'medium', 'binding': True, 'shown': '2027-05-31', 'decided_by': 'sheet'}),
+    ri(19, 'option_deadline', 'medium', C1['player_id'], C1['id'], CFILES[0], {'deadline': (datetime.date.today() + datetime.timedelta(days=20)).isoformat(), 'by': 'club', 'text': 'עונה נוספת בתנאים של העונה האחרונה', 'binding': True}),
 ]
 OPEN = [r for r in REVIEW if r['status'] == 'open']
 REVIEW_COUNTS = {'total': len(OPEN), 'by_kind': {k: sum(1 for r in OPEN if r['kind'] == k) for k in {r['kind'] for r in OPEN}},
                  'by_severity': {v: sum(1 for r in OPEN if r['severity'] == v) for v in ('high', 'medium', 'low')}}
+
+# stage 6b: the clauses read from the files, and the dates that need a decision (invented clubs and sums)
+def dplus(n): return (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
+def cl(n, c, kind, f=None, binding=True, status='open', **kw):
+    pl = next(r for r in SQUAD if r['player_id'] == c['player_id'])
+    row = {'id': uid(9700 + n), 'contract_id': c['id'], 'season_label': '2026/27', 'player_id': c['player_id'], 'player_name': pl['full_name'], 'team_name': pl['team_name'],
+           'file_id': f and f['id'], 'file_name': f and f['name'], 'kind': kind, 'amount_agorot': None, 'pct': None, 'deadline': None, 'starts_on': None, 'ends_on': None,
+           'counter_club': None, 'direction': None, 'by': None, 'text': None, 'data': {}, 'binding': binding, 'source': 'document', 'status': status, 'note': None,
+           'status_at': None, 'updated_at': '2026-12-14T08:00:00Z', 'days_left': None}
+    row.update(kw)
+    d = row['deadline'] or row['ends_on']
+    if d and kind in ('option', 'loan'): row['days_left'] = (datetime.date.fromisoformat(d) - datetime.date.today()).days
+    return row
+CLAUSES = [
+    cl(1, C1, 'option', CFILES[0], by='club', deadline=dplus(20), text='עונה נוספת בתנאים של העונה האחרונה', data={'exists': True}),
+    cl(2, C1, 'release', CFILES[0], amount_agorot=25000000),
+    cl(3, C1, 'sell_on', CFILES[0], pct=15, text='15% מכל מכירה עתידית, עד 200,000 ₪'),
+    cl(4, C1, 'minutes', CFILES[0], pct=40),
+    cl(5, C1, 'bonus', CFILES[0], text='500 ₪ על כל שער בליגה'),
+    cl(6, C1, 'option', CFILES[2], binding=False, status='used', by='player', deadline=dplus(-30), note='הודענו לשחקן'),
+    cl(7, C[2], 'loan', None, direction='in', counter_club='מכבי לדוגמה', starts_on='2026-08-01', ends_on=dplus(45), amount_agorot=500000,
+       data={'from_club': 'מכבי לדוגמה', 'to_club': 'הפועל חדרה', 'recall': 'אפשר להחזיר בחלון ינואר', 'buy_option': '150,000 ₪ עד סוף העונה'}),
+    cl(8, C[3], 'loan', None, binding=False, direction='out', counter_club='הפועל דוגמה עילית', starts_on='2026-07-15', ends_on=dplus(-8),
+       data={'from_club': 'הפועל חדרה', 'to_club': 'הפועל דוגמה עילית', 'recall': None, 'buy_option': None}),
+    cl(9, C[4], 'loan', None, starts_on='2026-09-01', ends_on=dplus(160), data={'from_club': 'בני דוגמה', 'to_club': 'עירוני לדוגמה', 'recall': None, 'buy_option': None}),
+    cl(10, C[5], 'release', None, amount_agorot=8000000, text='סכום השחרור יורד ב‑10% בכל עונה'),
+]
+def dl(kind, days, c, sev=None, f=None, clause=None, **data):
+    pl = next(r for r in SQUAD if r['player_id'] == c['player_id'])
+    s = sev or ('overdue' if days < 0 else 'high' if days <= 30 else 'medium' if days <= 90 else 'low')
+    return {'kind': kind, 'on_date': dplus(days), 'days_left': days, 'severity': s, 'player_id': c['player_id'], 'player_name': pl['full_name'], 'team_name': pl['team_name'],
+            'contract_id': c['id'], 'file_id': f and f['id'], 'file_name': f and f['name'], 'clause_id': clause, 'data': data}
+DEADLINES = sorted([
+    dl('loan_end', -8, C[3], f=None, clause=uid(9708), direction='out', counter_club='הפועל דוגמה עילית', binding=False),
+    dl('contract_end', -14, C[5], ends_approx=True),
+    dl('option', 20, C1, f=CFILES[0], clause=uid(9701), by='club', text='עונה נוספת בתנאים של העונה האחרונה', binding=True),
+    dl('contract_end', 0, C[7], ends_approx=False),
+    dl('loan_end', 45, C[2], clause=uid(9707), direction='in', counter_club='מכבי לדוגמה', binding=True),
+    dl('loan_end', 160, C[4], clause=uid(9709), direction=None, counter_club=None, binding=True),
+    dl('contract_end', 75, C[3], ends_approx=False),
+    dl('contract_end', 200, C[0], ends_approx=True), dl('contract_end', 200, C[6], ends_approx=False), dl('contract_end', 230, C[8], ends_approx=False),
+], key=lambda r: (r['days_left'] >= 0, r['on_date'], r['player_name']))
 
 RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
        'payments_table': PAY, 'payment_add': uid(39999), 'payment_delete': None, 'payments_build': {'payments': 37},
        'review_list': REVIEW, 'review_counts': REVIEW_COUNTS, 'review_decide': {'id': uid(9501), 'status': 'done'}, 'review_build': {'found': 16, 'gone': 0},
        'doc_queue': QUEUE, 'doc_run_state': RUN_STATE, 'doc_run_request': {'run_id': uid(8800), 'mode': 'read', 'status': 'active', 'parallel': 2, 'files_total': 6, 'added': 6}, 'doc_run_stop': None,
        'contract_draft_save': {'id': uid(5001), 'seq': 1, 'title': DRAFTS[0]['title']}, 'contract_draft_issue': None, 'contract_draft_delete': None,
+       'deadlines_list': DEADLINES, 'clauses_list': CLAUSES, 'clause_set_status': {'id': uid(9701), 'status': 'used'}, 'review_decide_many': 3,
        'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'}}
 def jwt():
     b = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
@@ -191,7 +238,18 @@ AUTH_USER = {'id': U, 'aud': 'authenticated', 'role': 'authenticated', 'email': 
 SESSION = {'access_token': jwt(), 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(time.time()) + 86400 * 30, 'refresh_token': 'bench', 'user': AUTH_USER}
 SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('player', f"/players/{P0['player_id']}"), ('squads', '/squads'), ('settings', '/settings'),
            ('files', '/files'), ('sync', '/sync'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('contract-drafts', '/contracts/drafts'), ('contract-draft', f"/contracts/drafts/{uid(5001)}"),
-           ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('payments', '/payments'), ('liabilities', '/liabilities'), ('review', '/review'), ('soon-deadlines', '/deadlines'), ('soon-attendance', '/attendance')]
+           ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('payments', '/payments'), ('liabilities', '/liabilities'), ('review', '/review'),
+           ('review-select', '/review', 'select'), ('review-bulk', '/review', 'bulk'), ('deadlines', '/deadlines'), ('transfers', '/transfers'),
+           ('soon-notifications', '/notifications'), ('soon-attendance', '/attendance')]
+async def act(pg, what):
+    """What a screen does before its picture: the review list in selection mode, or its window of values taken together."""
+    if what == 'select':
+        await pg.get_by_role('button', name='בחירה של כמה פריטים').click()
+        boxes = pg.locator('[role=checkbox]')
+        for i in (0, 2, 3): await boxes.nth(i).click()
+    elif what == 'bulk':
+        await pg.get_by_role('button', name=re.compile('לאמץ את כל הערכים מהמסמך הזה')).first.click()
+    await pg.wait_for_timeout(300)
 PUBLIC = [('login', '/login'), ('welcome', '/welcome/bench-token')]
 
 async def answer(route):
@@ -201,7 +259,11 @@ async def answer(route):
         return await route.fulfill(status=200, content_type='application/json', body=json.dumps(AUTH_USER if u.path.endswith('/user') else SESSION))
     name = u.path.split('/rest/v1/')[1]
     if name.startswith('rpc/'):
-        return await route.fulfill(status=200, content_type='application/json', body=json.dumps(RPC.get(name[4:])))
+        out = RPC.get(name[4:])
+        if name == 'rpc/clauses_list':
+            arg = json.loads(req.post_data or '{}').get('p_contract')
+            if arg: out = [k for k in out if k['contract_id'] == arg]
+        return await route.fulfill(status=200, content_type='application/json', body=json.dumps(out))
     rows = TABLES.get(name, [])
     for k, v in q.items():
         if v[0].startswith('eq.'): rows = [r for r in rows if str(r.get(k)).lower() == v[0][3:].lower()]
@@ -223,12 +285,13 @@ async def main():
                 ctx = await b.new_context(viewport={'width': w, 'height': h}, service_workers='block', locale='he-IL', has_touch=w < 900)
                 await ctx.route(re.compile(r'.*/(rest|auth)/v1/.*'), answer)
                 if signed: await ctx.add_init_script(f"for (const k of ['sb-127-auth-token','sb-localhost-auth-token']) localStorage.setItem(k, {json.dumps(json.dumps(SESSION))})")
-                for name, path in screens:
+                for name, path, *todo in screens:
                     if only and name not in only: continue
                     pg = await ctx.new_page(); errs = []
                     pg.on('console', lambda m, errs=errs: errs.append(m.text) if m.type == 'error' and 'accounts.google' not in m.text and 'ERR_' not in m.text else None)
                     pg.on('pageerror', lambda e, errs=errs: errs.append(str(e)))
                     await pg.goto(BASE + path); await pg.wait_for_timeout(900)
+                    if todo: await act(pg, todo[0])
                     m = await pg.evaluate("""() => { const w = innerWidth; const wide = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > w + 1 || r.left < -1) && !e.closest('.scroll-x, [data-scroll-x], table') && getComputedStyle(e).position !== 'fixed' }).slice(0, 3).map(e => e.tagName + '.' + String(e.className).slice(0, 60));
                       const small = innerWidth < 900 ? [...document.querySelectorAll('a[href], button, select, input:not([type=hidden])')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 40 && !e.closest('table, .tap-auto, p, dd, .text-sm') }).slice(0, 4).map(e => e.tagName + ':' + (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 24) + ':' + Math.round(e.getBoundingClientRect().height)) : [];
                       return { sw: document.documentElement.scrollWidth, w, wide, small, dir: document.documentElement.dir, text: document.body.innerText.length } }""")

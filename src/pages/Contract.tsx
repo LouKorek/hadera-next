@@ -10,6 +10,8 @@ import { FILE_COLS, fileSize, type FileRow } from '../lib/load'
 import { BalanceBadge, MonthStrip } from '../components/PayCell'
 import { cellOf, seasonMonths, todayIso, type PayRow } from '../lib/payments'
 import { date, money, t, tErr, type Key } from '../i18n'
+import { CLAUSE_STATUSES, STATUS_TONE, type ClauseRow, type ClauseStatus } from '../lib/clauses'
+import { clauseValue, clauseWords, daysLeft } from '../components/Clause'
 
 interface Claim { id: string; field: string; source: 'manual' | 'sheet' | 'document'; origin: string; value: string | null }
 interface Change { id: number; field: string; old_value: string | null; new_value: string | null; source: string; at: string }
@@ -69,6 +71,37 @@ function EditForm({ c, terms, onClose, onSaved }: { c: ContractRow; terms: strin
   )
 }
 
+/** A person's word on a clause: open, used, expired or not relevant, with a note. */
+function ClauseStatusWindow({ k, name, onClose, onSaved }: { k: ClauseRow; name: string; onClose: () => void; onSaved: () => void }) {
+  const [status, setStatus] = useState<ClauseStatus>(k.status)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  async function save() {
+    setErr(null); setBusy(true)
+    const { error } = await supabase.rpc('clause_set_status', { p_id: k.id, p_status: status, p_note: note.trim() || null })
+    setBusy(false)
+    if (error) return setErr(tErr(error))
+    onSaved()
+  }
+  return (
+    <Modal open onClose={onClose} title={t('clause.m.title', { kind: t(`clause.k.${k.kind}` as Key) })}
+      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" loading={busy} onClick={save}>{t('common.save')}</Button></>}>
+      <div className="space-y-4">
+        {err && <Alert>{err}</Alert>}
+        <p className="text-[15px]">{t('clause.m.who', { name })}: {clauseValue(k)}</p>
+        <Field label={t('clause.status')}>
+          <Select value={status} onChange={e => setStatus(e.target.value as ClauseStatus)}>
+            {CLAUSE_STATUSES.map(s => <option key={s} value={s}>{t(`clause.st.${s}` as Key)}</option>)}
+          </Select>
+        </Field>
+        <Field label={t('review.m.note')} hint={k.note ? <>{t('review.noteIs', { note: '' })}<bdi>{k.note}</bdi></> : t('review.m.optional')}><Textarea rows={3} value={note} onChange={e => setNote(e.target.value)} /></Field>
+        <p className="text-sm text-muted">{t('clause.m.hint')}</p>
+      </div>
+    </Modal>
+  )
+}
+
 export default function ContractPage() {
   const { id } = useParams()
   const { season, can } = useAuth()
@@ -81,16 +114,21 @@ export default function ContractPage() {
   const [edit, setEdit] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [pay, setPay] = useState<PayRow | null>(null)
+  const [clauses, setClauses] = useState<ClauseRow[]>([])
+  const [setting, setSetting] = useState<ClauseRow | null>(null)
   const seesPay = can('payments')
   const load = useCallback(async () => {
     if (!id || !season) return
-    const [list, row, cl, lg, pt] = await Promise.all([
+    const [list, row, cl, lg, pt, kc] = await Promise.all([
       supabase.rpc('contracts_list', { p_season: season.id }),
       supabase.from('contracts').select('terms_text').eq('id', id).maybeSingle(),
       supabase.from('contract_claims').select('id, field, source, origin, value').eq('contract_id', id).order('field'),
       supabase.from('change_log').select('id, field, old_value, new_value, source, at').eq('contract_id', id).order('at', { ascending: false }).limit(100),
       seesPay ? supabase.rpc('payments_table', { p_season: season.id }) : Promise.resolve({ data: [] }),
+      supabase.rpc('clauses_list', { p_contract: id }),
     ])
+    if (kc.error) setErr(tErr(kc.error))
+    setClauses((kc.data as ClauseRow[]) ?? [])
     const me = ((list.data as ContractRow[]) ?? []).find(x => x.id === id) ?? null
     setTerms((row.data as { terms_text: string | null } | null)?.terms_text ?? ''); setClaims((cl.data as Claim[]) ?? []); setLog((lg.data as Change[]) ?? [])
     if (me) { const f = await supabase.from('files').select(FILE_COLS).eq('player_id', me.player_id).eq('kind', 'contract').is('removed_at', null).order('path'); setFiles((f.data as FileRow[]) ?? []) }
@@ -153,6 +191,39 @@ export default function ContractPage() {
           ))}
         </Card>
       </div>
+      <Card data-tour="contract-clauses" className="mt-5 p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">{t('contract.clauses')}</h2>
+          <HelpButton tour="contract-clauses" className="text-muted hover:bg-black/5 hover:text-text" />
+        </div>
+        <p className="mb-2 mt-1 max-w-3xl text-sm text-muted">{t('contract.clausesHint')}</p>
+        {clauses.length === 0 ? <p className="py-2 text-muted">{t('contract.noClauses')}</p> : (
+          <ul>
+            {clauses.map(k => {
+              const words = clauseWords(k), left = daysLeft(k), value = clauseValue(k)
+              return (
+                <li key={k.id} className="flex flex-col gap-2 border-b border-line py-3 last:border-0 sm:flex-row sm:items-start sm:gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold">{t(`clause.k.${k.kind}` as Key)}</span>
+                      <Badge tone={STATUS_TONE[k.status]}>{t(`clause.st.${k.status}` as Key)}</Badge>
+                      {k.source === 'document' ? <Badge tone={k.binding ? 'good' : 'warn'}>{t(k.binding ? 'clause.binding' : 'clause.notBinding')}</Badge> : <Badge>{t('clause.manual')}</Badge>}
+                    </div>
+                    {value && <div className="mt-1 text-[15px]">{value}{left && k.status === 'open' && <span className="ms-2 text-sm text-muted">({left})</span>}</div>}
+                    {words && <p className="mt-0.5 break-words text-sm text-muted"><bdi>{words}</bdi></p>}
+                    {k.note && <p className="mt-0.5 text-sm text-muted">{t('review.noteIs', { note: '' })}<bdi>{k.note}</bdi></p>}
+                    {k.file_id && (
+                      <button type="button" onClick={() => { const f = files.find(x => x.id === k.file_id); if (f) open(f); else setErr(t('docs.notStored')) }}
+                        className="tap-auto mt-1 text-start text-sm font-semibold text-brand hover:underline">{t('dl.toFile')} · <bdi className="font-normal">{k.file_name}</bdi></button>
+                    )}
+                  </div>
+                  {can('contracts', 2) && <Button size="sm" className="self-start" onClick={() => setSetting(k)}>{t('clause.setStatus')}</Button>}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Card>
       {seesPay && (
         <Card data-tour="contract-pay" className="mt-5 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -207,6 +278,7 @@ export default function ContractPage() {
           </ul>
         )}
       </Card>
+      {setting && <ClauseStatusWindow k={setting} name={c.full_name} onClose={() => setSetting(null)} onSaved={() => { setSetting(null); load() }} />}
       {edit && <EditForm c={c} terms={terms} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); load() }} />}
     </div>
   )

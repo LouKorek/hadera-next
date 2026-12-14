@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ListChecks, RefreshCw } from 'lucide-react'
+import { Check, ListChecks, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, SearchInput, Segmented, Select, Spinner, Stat, Textarea, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
-import { ACCEPTS, SEV_TONE, SEVERITIES, areaOf, docKind, fill, monthFull, readError, showNorm, todayDate, type Area, type ReviewCounts, type ReviewItem, type ReviewStatus, type Severity, type SheetValue, KINDS } from '../lib/review'
+import { ACCEPTS, BULK_ACCEPTS, SEV_TONE, SEVERITIES, areaOf, docKind, fill, monthFull, readError, showNorm, todayDate, type Area, type ReviewCounts, type ReviewItem, type ReviewKind, type ReviewStatus, type Severity, type SheetValue, KINDS } from '../lib/review'
 import { date, hasKey, money, t, tErr, type Key } from '../i18n'
+import { byWords } from '../lib/clauses'
 
 type Action = 'accept' | 'done' | 'dismiss' | 'reopen'
 interface Ask { item: ReviewItem; action: Action; value?: string; text: ReactNode }
+type BulkAction = 'accept' | 'done' | 'dismiss'
+interface BulkAsk { items: ReviewItem[]; action: BulkAction }
+/** the kinds whose value one document gives, and that can be taken from it all together */
+const FROM_DOC: ReviewKind[] = ['doc_fill', 'doc_differs']
 
 /** a field's name inside a sentence */
 const fieldName = (f: string): string => hasKey(`review.f.${f}`) ? t(`review.f.${f}` as Key) : f
@@ -41,6 +46,10 @@ function sentence(it: ReviewItem): ReactNode {
       const end = String(d.ends_on ?? '')
       return <>{fill(end < todayDate() ? 'review.s.contract_ended' : 'review.s.contract_ending', { date: N(date(end)) })}{d.ends_approx === true && <> {t('review.approx')}</>}</>
     }
+    case 'option_deadline': {
+      const dl = String(d.deadline ?? '')
+      return fill(dl < todayDate() ? 'review.s.option_passed' : 'review.s.option_deadline', { by: byWords(d.by as string | null), date: N(date(dl)) })
+    }
   }
 }
 
@@ -68,6 +77,7 @@ function evidence(it: ReviewItem): ReactNode[] {
     case 'payment_differs': return [<Line key="s" label={t('review.ev.sheet')} value={M(d.sheet_agorot)} />, <Line key="m" label={t('review.ev.manual')} value={M(d.manual_agorot)} />]
     case 'paid_no_contract': return [<Line key="p" label={t('review.ev.paid')} value={M(d.paid_agorot)} />]
     case 'folder_unmatched': return d.folder ? [<Line key="f" label={t('review.ev.folder')} value={<bdi>{String(d.folder)}</bdi>} />] : []
+    case 'option_deadline': return it.file_name ? [<Line key="f" label={t('review.ev.doc')} value={<bdi className="break-words">{it.file_name}</bdi>} origin={typeof d.text === 'string' ? d.text : undefined} />] : []
     case 'doc_failed': case 'doc_minor_unsigned': return it.file_name ? [<Line key="f" label={t('review.ev.doc')} value={<bdi className="break-words">{it.file_name}</bdi>} />] : []
     default: return []
   }
@@ -80,19 +90,30 @@ function notes(it: ReviewItem): string[] {
     if (d.binding === false) out.push(t('review.notBinding'))
     else if (d.confidence !== 'high') out.push(t('review.notSure'))
   }
+  if (it.kind === 'option_deadline' && d.binding === false) out.push(t('dl.notBinding'))
   if (it.kind === 'doc_differs' && typeof d.decided_by === 'string') out.push(t('review.decidedBy', { by: t(`review.by.${d.decided_by}` as Key) }))
   return out
 }
 
-function ItemCard({ it, decide, open, canDecide, canAccept, can }: { it: ReviewItem; decide: (a: Ask) => void; open: (it: ReviewItem) => void; canDecide: boolean; canAccept: boolean; can: (area: string) => boolean }) {
+interface Pick { on: boolean; selected: boolean; toggle: () => void }
+function ItemCard({ it, decide, open, canDecide, canAccept, can, siblings, bulk, pick }: { it: ReviewItem; decide: (a: Ask) => void; open: (it: ReviewItem) => void; canDecide: boolean; canAccept: boolean; can: (area: string) => boolean
+  /** the open findings of the same document whose values can be taken together (this one included) */
+  siblings: ReviewItem[]; bulk: (b: BulkAsk) => void; pick: Pick }) {
   const d = it.data, f = String(d.field ?? '')
   const ev = evidence(it), nt = notes(it)
   const who = it.player_name ?? t('review.noPlayer')
   const link = 'tap-auto text-sm font-semibold text-brand hover:underline'
   const accept = (value: string | undefined, text: ReactNode) => decide({ item: it, action: 'accept', value, text })
+  const pickable = pick.on && canDecide && it.status === 'open'
   return (
-    <Card className="flex flex-col p-4">
+    <Card className={cx('flex flex-col p-4', pickable && pick.selected && 'ring-2 ring-brand')}>
       <div className="flex flex-wrap items-center gap-2">
+        {pickable && (
+          <button type="button" role="checkbox" aria-checked={pick.selected} aria-label={t('review.bulk.pick', { name: who })} onClick={pick.toggle}
+            className="-my-2 -ms-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-black/5">
+            <span className={cx('flex h-6 w-6 items-center justify-center rounded-md border-2', pick.selected ? 'border-brand bg-brand text-white' : 'border-line-2 bg-card')}>{pick.selected && <Check size={16} strokeWidth={3} />}</span>
+          </button>
+        )}
         <Badge tone={SEV_TONE[it.severity]}>{t(`review.sev.${it.severity}`)}</Badge>
         <span className="text-sm font-semibold text-muted">{t(`review.k.${it.kind}`)}</span>
         {it.status !== 'open' && <Badge tone={it.status === 'done' ? 'good' : 'neutral'}>{t(`review.st.${it.status}`)}</Badge>}
@@ -112,7 +133,7 @@ function ItemCard({ it, decide, open, canDecide, canAccept, can }: { it: ReviewI
       {it.status !== 'open' && (it.decided_at || it.note) && (
         <p className="mt-2 text-sm text-muted">{it.decided_at && fill('review.decidedOn', { date: N(date(it.decided_at)) })}{it.note && <> · {t('review.noteIs', { note: '' })}<bdi>{it.note}</bdi></>}</p>
       )}
-      {canDecide && (
+      {canDecide && !pick.on && (
         <div className="mt-3 border-t border-line pt-3">
           {it.status === 'open' && canAccept && ACCEPTS.includes(it.kind) && (
             <div className="mb-3">
@@ -120,7 +141,10 @@ function ItemCard({ it, decide, open, canDecide, canAccept, can }: { it: ReviewI
                 <Button variant="primary" onClick={() => accept(undefined, fill('review.m.nameOk', { name: B(d.name ?? it.player_name) }))}>{t('review.a.nameOk')}</Button>
               )}
               {(it.kind === 'doc_differs' || it.kind === 'doc_fill') && (
-                <Button variant="primary" onClick={() => accept(undefined, fill('review.m.accept', { field: fieldName(f), name: B(who), value: V(f, d.norm) }))}>{t('review.a.takeDoc')}</Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="primary" onClick={() => accept(undefined, fill('review.m.accept', { field: fieldName(f), name: B(who), value: V(f, d.norm) }))}>{t('review.a.takeDoc')}</Button>
+                  {siblings.length > 1 && <Button onClick={() => bulk({ items: siblings, action: 'accept' })}>{t('review.bulk.fromDoc', { n: siblings.length })}</Button>}
+                </div>
               )}
               {(it.kind === 'sheets_differ' || it.kind === 'sheet_vs_doc') && (
                 <>
@@ -165,6 +189,45 @@ function ItemCard({ it, decide, open, canDecide, canAccept, can }: { it: ReviewI
   )
 }
 
+/** One line of the confirmation window: whose, and what will change. */
+function BulkLine({ it, action }: { it: ReviewItem; action: BulkAction }) {
+  const d = it.data, f = String(d.field ?? '')
+  const what = action === 'accept'
+    ? it.kind === 'name_check' ? <>{t('review.k.name_check')}: <bdi className="font-semibold">{String(d.name ?? it.player_name ?? '')}</bdi> · {t('review.bulk.nameOk')}</> : <>{fieldName(f)}: {V(f, d.norm)}{it.kind === 'doc_differs' && <span className="text-sm text-muted"> ({t('review.ev.shown')}: <bdi className="num">{showNorm(f, d.shown)}</bdi>)</span>}</>
+    : t(`review.k.${it.kind}` as Key)
+  return (
+    <li className="border-b border-line py-2 last:border-0">
+      <div className="font-bold"><bdi>{it.player_name ?? t('review.noPlayer')}</bdi>{it.team_name && <span className="text-sm font-normal text-muted"> · {it.team_name}</span>}</div>
+      <div className="text-[15px]">{what}</div>
+      {it.file_name && FROM_DOC.includes(it.kind) && <div className="break-words text-xs text-muted"><bdi>{it.file_name}</bdi></div>}
+    </li>
+  )
+}
+
+function BulkWindow({ ask, onClose, onDone }: { ask: BulkAsk; onClose: () => void; onDone: (n: number) => Promise<void> }) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const n = ask.items.length
+  async function go() {
+    setErr(null); setBusy(true)
+    const { data, error } = await supabase.rpc('review_decide_many', { p_ids: ask.items.map(i => i.id), p_action: ask.action, p_note: note.trim() || null })
+    if (error) { setBusy(false); return setErr(tErr(error)) }
+    await onDone(Number(data ?? 0)); setBusy(false); onClose()
+  }
+  return (
+    <Modal open onClose={onClose} title={t(`review.bulk.${ask.action}Title` as Key, { n })}
+      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" loading={busy} onClick={go}>{t('review.m.confirm')}</Button></>}>
+      <div className="space-y-4">
+        {err && <Alert>{err}</Alert>}
+        <p className="text-[15px] leading-relaxed">{t(`review.bulk.${ask.action}Text` as Key)}</p>
+        <ul className="rounded-lg border border-line bg-paper/50 px-3">{ask.items.map(it => <BulkLine key={it.id} it={it} action={ask.action} />)}</ul>
+        <Field label={t('review.m.note')} hint={t('review.m.optional')}><Textarea rows={2} value={note} onChange={e => setNote(e.target.value)} /></Field>
+      </div>
+    </Modal>
+  )
+}
+
 function DecideWindow({ ask, onClose, onDone }: { ask: Ask; onClose: () => void; onDone: () => Promise<void> }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -201,6 +264,10 @@ export default function ReviewPage() {
   const [err, setErr] = useState<string | null>(null)
   const [building, setBuilding] = useState(false)
   const [built, setBuilt] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [bulkAsk, setBulkAsk] = useState<BulkAsk | null>(null)
+  const [applied, setApplied] = useState<number | null>(null)
   const load = useCallback(async () => {
     const [l, c] = await Promise.all([supabase.rpc('review_list'), supabase.rpc('review_counts')])
     if (l.error || c.error) setErr(tErr(l.error ?? c.error))
@@ -214,9 +281,25 @@ export default function ReviewPage() {
       && words.every(w => `${r.player_name ?? ''} ${String(r.data.player_folder ?? '')}`.toLowerCase().includes(w)))
   }, [rows, group, sev, q])
   const shown = useMemo(() => base.filter(r => r.status === status), [base, status])
+  // the open findings of each document whose values can be taken together
+  const byFile = useMemo(() => {
+    const m = new Map<string, ReviewItem[]>()
+    for (const r of rows ?? []) if (r.status === 'open' && r.file_id && FROM_DOC.includes(r.kind)) m.set(r.file_id, [...(m.get(r.file_id) ?? []), r])
+    return m
+  }, [rows])
+  useEffect(() => { setSelecting(false); setSelected(new Set()) }, [status])
 
   const mayDecide = (it: ReviewItem) => can('review', 2) && (can(areaOf(it.kind), 2) || (it.kind === 'folder_unmatched' && (can('files', 2) || admin)))
   const mayAccept = (it: ReviewItem) => it.kind === 'folder_unmatched' ? (can('files', 2) || admin) : it.kind === 'name_check' ? can('players', 2) : can('contracts', 2)
+
+  const picked = (rows ?? []).filter(r => r.status === 'open' && selected.has(r.id) && mayDecide(r))
+  const pickAccept = picked.length > 0 && picked.every(r => BULK_ACCEPTS.includes(r.kind) && mayAccept(r))
+  const pickable = shown.filter(r => r.status === 'open' && mayDecide(r))
+  const toggle = (id: string) => setSelected(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  async function bulkDone(n: number) {
+    setSelected(new Set()); setSelecting(false); setApplied(n)
+    await load()
+  }
 
   async function rebuild() {
     setErr(null); setBuilt(false); setBuilding(true)
@@ -252,6 +335,7 @@ export default function ReviewPage() {
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{admin && <Button loading={building} onClick={rebuild}><RefreshCw size={15} />{t('review.rebuild')}</Button>}</>} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       {built && <div className="mb-3"><Alert tone="good">{t('review.rebuilt')}</Alert></div>}
+      {applied != null && <div className="mb-3"><Alert tone="good">{t('review.bulk.applied', { n: applied })}</Alert></div>}
       {rows.length === 0 ? <Card><Empty icon={<ListChecks size={20} />} title={t('review.empty')}>{t('review.emptyHint')}</Empty></Card> : (
         <>
           <div data-tour="review-stats" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -277,13 +361,37 @@ export default function ReviewPage() {
             </div>
             <SearchInput value={q} onChange={setQ} placeholder={t('review.search')} className="lg:w-64" />
           </div>
+          {status === 'open' && (selecting || pickable.length > 0) && (
+            <div className="mb-3 flex">
+              <Button data-tour="review-select" className="max-sm:w-full" onClick={() => { setSelecting(x => !x); setSelected(new Set()) }}>{t(selecting ? 'review.bulk.stop' : 'review.bulk.select')}</Button>
+            </div>
+          )}
           {shown.length === 0 ? <Card><Empty icon={<ListChecks size={20} />} title={t('review.noMatch')} /></Card> : (
-            <div data-tour="review-list" className="grid items-start gap-3 xl:grid-cols-2">
-              {shown.map(it => <ItemCard key={it.id} it={it} decide={a => a.action === 'reopen' ? reopen(a.item) : setAsk(a)} open={openFile} canDecide={mayDecide(it)} canAccept={mayAccept(it)} can={a => can(a)} />)}
+            <div data-tour="review-list" className={cx('grid items-start gap-3 xl:grid-cols-2', selecting && 'pb-40 sm:pb-24')}>
+              {shown.map(it => <ItemCard key={it.id} it={it} decide={a => a.action === 'reopen' ? reopen(a.item) : setAsk(a)} open={openFile} canDecide={mayDecide(it)} canAccept={mayAccept(it)} can={a => can(a)}
+                siblings={it.file_id && FROM_DOC.includes(it.kind) && it.status === 'open' ? byFile.get(it.file_id) ?? [] : []} bulk={b => { setApplied(null); setBulkAsk(b) }}
+                pick={{ on: selecting, selected: selected.has(it.id), toggle: () => toggle(it.id) }} />)}
             </div>
           )}
         </>
       )}
+      {selecting && (
+        // the bar of the selection, above the phone's bottom edge; beside the menu from a laptop up
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card px-4 pb-[max(.75rem,var(--safe-bottom))] pt-3 shadow-[0_-6px_20px_rgb(0_0_0/0.08)] lg:start-64">
+          <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="font-bold" aria-live="polite">{fill('review.bulk.selected', { n: <span className="num">{picked.length}</span> })}</span>
+            {picked.length < pickable.length
+              ? <button type="button" className="tap-auto text-sm font-semibold text-brand hover:underline" onClick={() => setSelected(new Set(pickable.map(r => r.id)))}>{t('review.bulk.allShown')}</button>
+              : <button type="button" className="tap-auto text-sm font-semibold text-brand hover:underline" onClick={() => setSelected(new Set())}>{t('review.bulk.clear')}</button>}
+            <div className="flex w-full flex-wrap gap-2 sm:ms-auto sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
+              {pickAccept && <Button variant="primary" onClick={() => setBulkAsk({ items: picked, action: 'accept' })}>{t('review.bulk.accept')}</Button>}
+              <Button disabled={picked.length === 0} onClick={() => setBulkAsk({ items: picked, action: 'done' })}>{t('review.a.done')}</Button>
+              <Button disabled={picked.length === 0} variant="ghost" onClick={() => setBulkAsk({ items: picked, action: 'dismiss' })}>{t('review.a.dismiss')}</Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {bulkAsk && <BulkWindow ask={bulkAsk} onClose={() => setBulkAsk(null)} onDone={bulkDone} />}
       {ask && <DecideWindow ask={ask} onClose={() => setAsk(null)} onDone={load} />}
     </div>
   )

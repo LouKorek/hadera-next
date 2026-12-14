@@ -6,6 +6,7 @@ import { monthName } from './payments'
 
 export type ReviewKind = 'folder_unmatched' | 'name_check' | 'sheets_differ' | 'sheet_vs_doc' | 'doc_differs' | 'doc_fill' | 'doc_failed'
   | 'doc_minor_unsigned' | 'signed_no_file' | 'needs_contract' | 'paid_no_contract' | 'payment_overdue' | 'payment_differs' | 'contract_ending'
+  | 'option_deadline'
 export type Severity = 'high' | 'medium' | 'low'
 export type ReviewStatus = 'open' | 'done' | 'dismissed'
 export type Area = 'contracts' | 'payments' | 'players'
@@ -27,8 +28,10 @@ export function areaOf(kind: ReviewKind): Area {
 }
 /** the kinds with a value to take: a document's, a sheet's, or the player a folder belongs to */
 export const ACCEPTS: ReviewKind[] = ['doc_differs', 'doc_fill', 'sheets_differ', 'sheet_vs_doc', 'folder_unmatched', 'name_check']
+/** the kinds that can be decided many at a time with "accept" (review_decide_many): they take no chosen value */
+export const BULK_ACCEPTS: ReviewKind[] = ['doc_fill', 'doc_differs', 'name_check']
 /** every kind, in the order the filter lists them */
-export const KINDS: ReviewKind[] = ['sheet_vs_doc', 'doc_differs', 'doc_fill', 'sheets_differ', 'doc_minor_unsigned', 'signed_no_file', 'needs_contract', 'contract_ending',
+export const KINDS: ReviewKind[] = ['sheet_vs_doc', 'doc_differs', 'doc_fill', 'sheets_differ', 'doc_minor_unsigned', 'signed_no_file', 'needs_contract', 'contract_ending', 'option_deadline',
   'folder_unmatched', 'doc_failed', 'payment_overdue', 'payment_differs', 'paid_no_contract', 'name_check']
 
 /** A field's normalized value for people: money in agorot, dates as dd.mm.yyyy, signed as yes / no. */

@@ -2,7 +2,7 @@ import type { TourMap } from './tour'
 
 /** Which tour belongs to the screen at this address. */
 export function tourKey(path: string): string | null {
-  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities', '/review': 'review' }
+  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities', '/review': 'review', '/deadlines': 'deadlines', '/transfers': 'transfers' }
   if (path === '/contracts/drafts') return 'contract-drafts'
   if (path.startsWith('/contracts/drafts/')) return 'contract-draft'
   return map[path] ?? (path.startsWith('/players/') ? 'player' : path.startsWith('/contracts/') ? 'contract' : null)
@@ -47,9 +47,22 @@ export const TOURS: TourMap = {
     { target: 'review-stats', title: 'tour.review.2.t', body: 'tour.review.2.b' },
     { target: 'review-filters', title: 'tour.review.3.t', body: 'tour.review.3.b' },
     { target: 'review-list', title: 'tour.review.4.t', body: 'tour.review.4.b' },
+    { target: 'review-select', title: 'tour.review.5.t', body: 'tour.review.5.b' },
   ],
+  deadlines: [
+    { target: 'page-header', title: 'tour.dl.1.t', body: 'tour.dl.1.b' },
+    { target: 'dl-stats', title: 'tour.dl.2.t', body: 'tour.dl.2.b' },
+    { target: 'dl-filters', title: 'tour.dl.3.t', body: 'tour.dl.3.b' },
+    { target: 'dl-list', title: 'tour.dl.4.t', body: 'tour.dl.4.b' },
+  ],
+  transfers: [
+    { target: 'page-header', title: 'tour.tr.1.t', body: 'tour.tr.1.b' },
+    { target: 'tr-groups', title: 'tour.tr.2.t', body: 'tour.tr.2.b' },
+  ],
+  // the clauses card of the contract page, from its own "?"
+  'contract-clauses': [{ target: 'contract-clauses', title: 'tour.clauses.1.t', body: 'tour.clauses.1.b' }],
   contracts: [{ target: 'page-header', title: 'tour.contracts.1.t', body: 'tour.contracts.1.b' }, { target: 'contracts-filters', title: 'tour.contracts.2.t', body: 'tour.contracts.2.b' }],
-  contract: [{ target: 'page-header', title: 'tour.contract.1.t', body: 'tour.contract.1.b' }],
+  contract: [{ target: 'page-header', title: 'tour.contract.1.t', body: 'tour.contract.1.b' }, { target: 'contract-clauses', title: 'tour.clauses.1.t', body: 'tour.clauses.1.b' }],
   payments: [
     { target: 'page-header', title: 'tour.payments.1.t', body: 'tour.payments.1.b' },
     { target: 'pay-stats', title: 'tour.payments.2.t', body: 'tour.payments.2.b' },

@@ -216,4 +216,81 @@ begin
   perform public.player_set_name(b, 'שני', 'דוגמה');
   perform pg_temp.ok('a name set by a person leaves the list at once', pg_temp.st('name_check', b) = 'gone');
 end $$;
+
+-- many findings at once (review_decide_many): all or nothing, the same rights, the list rebuilt once
+create or replace function public.zz_count_builds() returns trigger language plpgsql as $$
+begin perform set_config('test.builds', (coalesce(nullif(current_setting('test.builds', true), ''), '0')::int + 1)::text, true); return null; end $$;
+create trigger zz_count_builds after insert on public.review_items for each statement execute function public.zz_count_builds();
+do $$
+declare v_proj uuid; v_season uuid; v_owner uuid; v_coach uuid; v_mgr uuid; v_fin uuid; f uuid; v_cf uuid; f1 uuid; f2 uuid; v_ids uuid[]; v_n int; v_err text; v_nc uuid; v_end uuid;
+begin
+  select id into v_proj from public.projects where slug = 'hadera';
+  select id into v_season from public.seasons where project_id = v_proj and is_current;
+  select id into v_owner from public.profiles where username = 'owner1';
+  select id into v_coach from public.profiles where username = 'coach1';
+  select id into v_mgr from public.profiles where username = 'mgr1';
+  select id into v_fin from public.profiles where username = 'fin1';
+  perform pg_temp.as_user(v_owner);
+  select id into f from public.players where name_key = public.name_key('דוגמה שישי');
+  select id into v_cf from public.contracts where player_id = f and season_id = v_season;
+  perform public.files_register('[{"path":"חוזי נוער/שישי דוגמה/ז.pdf","size":100,"modified":"2026-12-01T10:00:00.000Z"},
+                                  {"path":"חוזי נוער/שישי דוגמה/ח.pdf","size":100,"modified":"2026-12-01T10:00:00.000Z"}]');
+  perform public.files_link_players();
+  select id into f1 from public.files where name = 'ז.pdf'; select id into f2 from public.files where name = 'ח.pdf';
+  perform public.doc_read_finish(f1, 'claude-opus-5-5', 1, 100, 50, '{"doc_kind":"annex","starts_on":"2026-08-15","ends_on":"2027-06-30","pay":[{"season":"","months":10,"total":6000}],
+     "confidence":{"starts_on":"low","ends_on":"medium","months":"medium","total":"medium"}}');
+  perform public.doc_read_finish(f2, 'claude-opus-5-5', 1, 100, 50, '{"doc_kind":"annex","starts_on":"2026-09-01","confidence":{"starts_on":"low"}}');
+  v_ids := array(select id from public.review_items where file_id = f1 and status = 'open' and kind in ('doc_fill', 'doc_differs') order by id);
+  perform pg_temp.ok('many: one file gives four findings to take (three empty fields, one that differs)', cardinality(v_ids) = 4
+    and (select count(*) from public.review_items where id = any (v_ids) and kind = 'doc_differs') = 1);
+  v_nc := (select id from public.review_items where file_id = f2 and kind = 'doc_fill' and status = 'open');
+  begin perform public.review_decide_many(v_ids || v_nc, 'accept', null); v_err := null; exception when others then v_err := sqlerrm; end;
+  perform pg_temp.ok('many: two different values for one field are refused, and nothing is taken', v_err = 'err.bulk_conflict'
+    and (select starts_on from public.contracts where id = v_cf) is null and (select bool_and(status = 'open') from public.review_items where id = any (v_ids)));
+  v_end := (select id from public.review_items where kind = 'contract_ending' and player_id = f and status = 'open');
+  begin perform public.review_decide_many(v_ids || v_end, 'accept', null); v_err := null; exception when others then v_err := sqlerrm; end;
+  perform pg_temp.ok('many: accept with a kind that needs a chosen value (or has none) is refused, and nothing is taken', v_end is not null and v_err = 'err.bulk_accept_kind'
+    and (select pay_months from public.contracts where id = v_cf) is null and (select bool_and(status = 'open') from public.review_items where id = any (v_ids)));
+  begin perform public.review_decide_many(v_ids, 'reopen', null); v_err := null; exception when others then v_err := sqlerrm; end;
+  perform pg_temp.ok('many: only accept, done and dismiss', v_err = 'err.action_unknown');
+  begin perform public.review_decide_many(v_ids || gen_random_uuid(), 'done', null); v_err := null; exception when others then v_err := sqlerrm; end;
+  perform pg_temp.ok('many: an unknown finding stops them all', v_err = 'err.not_found' and (select bool_and(status = 'open') from public.review_items where id = any (v_ids)));
+  perform pg_temp.ok('many: nothing chosen, nothing done', public.review_decide_many('{}', 'done', null) = 0);
+  -- rights
+  perform pg_temp.as_user(v_coach);
+  begin perform public.review_decide_many(v_ids, 'done', null); v_err := null; exception when others then v_err := sqlerrm; end;
+  perform pg_temp.ok('many: a coach cannot decide', v_err = 'err.not_allowed');
+  perform pg_temp.as_user(v_fin);
+  begin perform public.review_decide_many(v_ids, 'dismiss', null); v_err := null; exception when others then v_err := sqlerrm; end;
+  perform pg_temp.ok('many: finance cannot decide', v_err = 'err.not_allowed');
+  perform pg_temp.as_user(v_owner);
+  perform public.admin_set_access(v_mgr, 'review', 2);
+  update public.players set name_check = true where id = f;
+  perform public.review_build();
+  v_nc := (select id from public.review_items where kind = 'name_check' and player_id = f and status = 'open');
+  perform pg_temp.as_user(v_mgr);
+  begin perform public.review_decide_many(array[v_nc, v_ids[1]], 'done', null); v_err := null; exception when others then v_err := sqlerrm; end;
+  perform pg_temp.ok('many: a manager who may decide names but not contracts decides none of a mixed choice',
+    v_err = 'err.not_allowed' and (select status from public.review_items where id = v_nc) = 'open');
+  v_n := public.review_decide_many(array[v_nc], 'done', 'נבדק');
+  perform pg_temp.ok('many: he decides the names alone', v_n = 1 and (select status from public.review_items where id = v_nc) = 'done');
+  -- accept all a file says, once
+  perform pg_temp.as_user(v_owner);
+  perform set_config('test.builds', '0', true);
+  v_n := public.review_decide_many(v_ids, 'accept', 'מהמסמך');
+  perform pg_temp.ok('many: the file''s four values are taken, as four decisions of a person', v_n = 4
+    and (select starts_on = '2026-08-15' and ends_on = '2027-06-30' and pay_months = 10 and season_total_agorot = 600000 from public.contracts where id = v_cf)
+    and (select count(*) from public.contract_claims where contract_id = v_cf and source = 'manual' and field in ('starts_on', 'ends_on', 'pay_months', 'season_total_agorot')) = 4);
+  perform pg_temp.ok('many: each finding is done with the note and who decided, each in the audit log',
+    (select bool_and(status = 'done' and decision = 'accept' and note = 'מהמסמך' and decided_by = v_owner) from public.review_items where id = any (v_ids))
+    and (select count(*) from public.audit_log where action = 'review.accept' and entity_id = any (select x::text from unnest(v_ids) x)) = 4);
+  perform pg_temp.ok('many: the list is rebuilt once, not once per finding', current_setting('test.builds', true) = '1');
+  perform pg_temp.ok('many: the other file''s start now differs from the decided one', pg_temp.st('doc_differs', f, 'starts_on') = 'open');
+  v_ids := array(select id from public.review_items where file_id = f2 and status = 'open');
+  perform set_config('test.builds', '0', true);
+  v_n := public.review_decide_many(v_ids, 'dismiss', 'לא רלוונטי');
+  perform pg_temp.ok('many: dismiss with a note', v_n = cardinality(v_ids) and cardinality(v_ids) >= 1
+    and (select bool_and(status = 'dismissed' and note = 'לא רלוונטי') from public.review_items where id = any (v_ids)) and current_setting('test.builds', true) = '1');
+  perform pg_temp.ok('a single decision still works as before', (public.review_decide(v_ids[1], 'reopen'))->>'status' = 'open');
+end $$;
 rollback;

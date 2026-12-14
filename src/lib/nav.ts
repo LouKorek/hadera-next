@@ -32,13 +32,14 @@ export const NAV: NavGroup[] = [
     { to: '/contracts', label: 'nav.contracts', icon: FileSignature, stage: 4, about: 'soon.contracts', area: 'contracts' },
     { to: '/payments', label: 'nav.payments', icon: Banknote, stage: 5, about: 'soon.payments', area: 'payments' },
     { to: '/liabilities', label: 'nav.forecast', icon: TrendingUp, stage: 5, about: 'soon.forecast', area: 'payments' },
-    { to: '/deadlines', label: 'nav.deadlines', icon: CalendarClock, stage: 7, about: 'soon.deadlines', area: 'contracts' },
+    { to: '/deadlines', label: 'nav.deadlines', icon: CalendarClock, stage: 6, about: 'soon.deadlines', area: 'contracts' },
     { to: '/documents', label: 'nav.documents', icon: FolderLock, stage: 3, about: 'soon.documents', area: 'documents' },
   ] },
   { label: 'nav.group.players', items: [
     { to: '/players', label: 'nav.players', icon: Users2, stage: 2, about: 'soon.players', area: 'players' },
     { to: '/squads', label: 'nav.squads', icon: Shirt, stage: 2, about: 'soon.squads', area: 'squads' },
-    { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, stage: 7, about: 'soon.transfers', area: 'transfers' },
+    // built from the clauses of the contract files: whoever sees contracts sees it (the area 'transfers' alone does not open contracts)
+    { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, stage: 6, about: 'soon.transfers', area: 'contracts' },
   ] },
   { label: 'nav.group.pro', items: [
     { to: '/attendance', label: 'nav.attendance', icon: ClipboardCheck, stage: 0, about: 'soon.attendance' },

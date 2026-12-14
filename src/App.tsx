@@ -33,6 +33,8 @@ const ContractDraftPage = page(() => import('./pages/ContractDraft'))
 const PaymentsPage = page(() => import('./pages/Payments'))
 const LiabilitiesPage = page(() => import('./pages/Liabilities'))
 const ReviewPage = page(() => import('./pages/Review'))
+const DeadlinesPage = page(() => import('./pages/Deadlines'))
+const TransfersPage = page(() => import('./pages/Transfers'))
 
 export default function App() {
   const { loading, session, profile, can } = useAuth()
@@ -70,6 +72,8 @@ export default function App() {
         <Route path="payments" element={<Need ok={can('payments')}><Suspense fallback={<Spinner />}><PaymentsPage /></Suspense></Need>} />
         <Route path="review" element={<Need ok={can('review')}><Suspense fallback={<Spinner />}><ReviewPage /></Suspense></Need>} />
         <Route path="liabilities" element={<Need ok={can('payments')}><Suspense fallback={<Spinner />}><LiabilitiesPage /></Suspense></Need>} />
+        <Route path="deadlines" element={<Need ok={can('contracts')}><Suspense fallback={<Spinner />}><DeadlinesPage /></Suspense></Need>} />
+        <Route path="transfers" element={<Need ok={can('contracts')}><Suspense fallback={<Spinner />}><TransfersPage /></Suspense></Need>} />
         {/* every screen of the system has an address from the first day; one that is not built yet says what it will hold */}
         {ALL_ITEMS.filter(i => stateOf(i) !== 'live').map(i => (
           <Route key={i.to} path={i.to.slice(1)} element={<Need ok={(!i.adminOnly || admin) && (!i.area || can(i.area))}><ComingSoon item={i} /></Need>} />
