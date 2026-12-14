@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Bell as BellIcon, BellOff, CheckCheck, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
 import { GROUP_ICON, relTime, sentence, useNotify, type NotifRow } from '../lib/notify'
 import { HelpButton } from '../layouts/AppShell'
 import { cx, PHONE, Spinner, useLockScroll, useMedia } from './ui'
@@ -39,7 +40,7 @@ export default function Bell({ tone = 'dark' }: { tone?: 'dark' }) {
   useLockScroll(open && phone)
 
   const load = useCallback(() => {
-    supabase.rpc('notifications_list', { p_limit: 15 }).then(({ data, error }) => {
+    read(supabase.rpc('notifications_list', { p_limit: 15 }), { quiet: true }).then(({ data, error }) => {
       if (error) setErr(tErr(error)); else setErr(null)
       setRows((data as NotifRow[]) ?? [])
     })

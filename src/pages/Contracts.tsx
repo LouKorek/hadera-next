@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { FilePen, FileSignature } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Badge, Button, Card, Empty, PageHeader, ScrollX, SearchInput, Segmented, Select, Spinner, Stat, Td, Th } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -19,7 +20,7 @@ export default function ContractsPage() {
   const [q, setQ] = useState('')
   useEffect(() => {
     if (!season) return
-    supabase.rpc('contracts_list', { p_season: season.id }).then(({ data }) => setRows((data as ContractRow[]) ?? []))
+    read(supabase.rpc('contracts_list', { p_season: season.id })).then(({ data }) => setRows((data as ContractRow[]) ?? []))
   }, [season])
   const teams = useMemo(() => [...new Map((rows ?? []).filter(r => r.team_id).map(r => [r.team_id!, r.team_name!])).entries()], [rows])
   const shown = useMemo(() => {

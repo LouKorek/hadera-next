@@ -11,7 +11,10 @@
     "bench": "bash scripts/bench/run.sh",
     "test:sheets": "node supabase/functions/_shared/sheets.test.ts",
     "test:db": "bash supabase/tests/local/apply.sh",
-    "manual": "node scripts/assistant-manual.mjs"
+    "manual": "node scripts/assistant-manual.mjs",
+    "test:offline": "node scripts/tests/offline.test.ts",
+    "bench:offline": "bash scripts/bench/run-offline.sh",
+    "test:xlsx": "bash scripts/tests/xlsx-check.sh"
   },
   "dependencies": {
     "@fontsource-variable/heebo": "^5.2.8",
@@ -20,7 +23,8 @@
     "lucide-react": "^1.52.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.4",
+    "write-excel-file": "4.1.13"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

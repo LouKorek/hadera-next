@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileText, FolderLock } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
 import { isAdmin, useAuth } from '../lib/auth'
 import { FileReading, ReadingPanel } from '../components/Reading'
 import type { QueueRow, RunState } from '../lib/review'
@@ -19,11 +20,11 @@ export default function DocumentsPage() {
   const [queue, setQueue] = useState<Map<string, QueueRow>>(new Map())
   const [run, setRun] = useState<RunState | null>(null)
   useEffect(() => {
-    supabase.from('files').select(FILE_COLS).eq('kind', 'contract').is('removed_at', null).order('path').then(({ data }) => setRows((data as FileRow[]) ?? []))
+    read(supabase.from('files').select(FILE_COLS).eq('kind', 'contract').is('removed_at', null).order('path')).then(({ data }) => setRows((data as FileRow[]) ?? []))
   }, [])
   // the reading: where every file stands, and the run going on
   const loadReading = useCallback(async () => {
-    const [q, st] = await Promise.all([supabase.rpc('doc_queue'), supabase.rpc('doc_run_state')])
+    const [q, st] = await Promise.all([supabase.rpc('doc_queue'), read(supabase.rpc('doc_run_state'))])
     if (q.error || st.error) setErr(tErr(q.error ?? st.error))
     setQueue(new Map(((q.data as QueueRow[]) ?? []).map(r => [r.file_id, r])))
     setRun((st.data as RunState) ?? null)

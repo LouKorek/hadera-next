@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { TrendingUp } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Alert, Card, Empty, PageHeader, ScrollX, Spinner, Stat, Td, Th, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -28,7 +29,7 @@ export default function LiabilitiesPage() {
   const today = todayIso()
   useEffect(() => {
     if (!season) { setRows([]); return }
-    supabase.rpc('payments_table', { p_season: season.id }).then(({ data, error }) => { if (error) setErr(tErr(error)); setRows((data as PayRow[]) ?? []) })
+    read(supabase.rpc('payments_table', { p_season: season.id })).then(({ data, error }) => { if (error) setErr(tErr(error)); setRows((data as PayRow[]) ?? []) })
   }, [season])
   const months = useMemo(() => seasonMonths(rows ?? []), [rows])
   const totals = useMemo(() => monthTotals(rows ?? [], months), [rows, months])

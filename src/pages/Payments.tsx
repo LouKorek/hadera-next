@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { Link, useSearchParams } from 'react-router-dom'
 import { Banknote, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
+import { mutate, useOutbox } from '../lib/outbox'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Button, Card, DateInput, DeleteButton, Empty, Field, Input, Modal, PageHeader, PHONE, ScrollX, SearchInput, Segmented, Select, Spinner, Stat, Td, Th, cx, useMedia } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { BalanceBadge, MonthLabel, MonthStrip, PayCell, StateIcon } from '../components/PayCell'
-import { balance, cellOf, cellState, differs, monthTotals, payStats, seasonMonths, STATE_TONE, stateLabel, todayIso, TONE_CLS, type CellState, type PayMonth, type PayRow } from '../lib/payments'
+import { balance, cellOf, cellState, differs, monthText, monthTotals, payStats, seasonMonths, STATE_TONE, stateLabel, todayIso, TONE_CLS, type CellState, type PayMonth, type PayRow } from '../lib/payments'
 import { date, money, t, tErr } from '../i18n'
 
 type Filter = 'all' | 'owed' | 'over' | 'settled'
@@ -25,21 +27,27 @@ function MonthWindow({ row, month, today, canEdit, onClose, onChanged }: { row: 
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [queued, setQueued] = useState(false)
+  // what was recorded for this player and month without network, still waiting to be sent
+  const waiting = useOutbox().filter(i => i.fn === 'payment_add' && i.args.p_player === row.player_id && i.args.p_month === month)
   const nis = Number(amount)
   const valid = amount.trim() !== '' && Number.isFinite(nis) && nis >= 0
   async function add(e: FormEvent) {
     e.preventDefault(); if (!valid) return
-    setErr(null); setBusy(true)
-    const { error } = await supabase.rpc('payment_add', { p_player: row.player_id, p_month: month, p_amount_agorot: Math.round(nis * 100), p_paid_on: paidOn || null, p_note: note.trim() || null })
-    if (error) { setBusy(false); return setErr(tErr(error)) }
-    await onChanged(); setBusy(false)
+    setErr(null); setBusy(true); setQueued(false)
+    const agorot = Math.round(nis * 100)
+    const r = await mutate('payment_add', { p_player: row.player_id, p_month: month, p_amount_agorot: agorot, p_paid_on: paidOn || null, p_note: note.trim() || null },
+      t('outbox.l.payment_add', { amount: money(agorot), player: row.full_name, month: monthText(month) }))
+    if (r.error) { setBusy(false); return setErr(tErr(r.error)) }
+    if (r.queued) setQueued(true); else await onChanged()
+    setBusy(false)
     setAmount(''); setPaidOn(''); setNote('')
   }
-  async function remove(id: string) {
-    setErr(null)
-    const { error } = await supabase.rpc('payment_delete', { p_id: id })
-    if (error) return setErr(tErr(error))
-    await onChanged()
+  async function remove(id: string, amount: number) {
+    setErr(null); setQueued(false)
+    const r = await mutate('payment_delete', { p_id: id }, t('outbox.l.payment_delete', { amount: money(amount), player: row.full_name, month: monthText(month) }))
+    if (r.error) return setErr(tErr(r.error))
+    if (r.queued) setQueued(true); else await onChanged()
   }
   return (
     <Modal open onClose={onClose} title={row.full_name}
@@ -52,6 +60,13 @@ function MonthWindow({ row, month, today, canEdit, onClose, onChanged }: { row: 
           </span>
         </div>
         {err && <Alert>{err}</Alert>}
+        {queued && <Alert tone="info">{t('outbox.queuedNote')}</Alert>}
+        {waiting.length > 0 && (
+          <div className="rounded-lg border border-line bg-paper/60 px-3 py-2 text-sm" role="status">
+            <div className="font-semibold">{t('outbox.waitingHere')}</div>
+            <ul className="mt-1 space-y-0.5">{waiting.map(i => <li key={i.id}><bdi className="num">{money(Number(i.args.p_amount_agorot) || 0)}</bdi>{i.state === 'failed' && <span className="ms-2 text-danger">{t('outbox.st.failed')}</span>}</li>)}</ul>
+          </div>
+        )}
         <dl>
           <Line label={t('pay.cell.due')}><bdi className="num">{m.due ? money(m.due) : '–'}</bdi></Line>
           <Line label={t('pay.cell.dueOn')}><span className="num">{date(m.due_on) || '–'}</span></Line>
@@ -68,7 +83,7 @@ function MonthWindow({ row, month, today, canEdit, onClose, onChanged }: { row: 
                   <bdi className="num font-bold">{money(p.amount)}</bdi>
                   {p.paid_on && <span className="text-sm text-muted">{t('pay.cell.on')} <span className="num">{date(p.paid_on)}</span></span>}
                   {p.note && <span className="min-w-0 break-words text-sm"><bdi>{p.note}</bdi></span>}
-                  {canEdit && <span className="ms-auto"><DeleteButton onConfirm={() => remove(p.id)} /></span>}
+                  {canEdit && <span className="ms-auto"><DeleteButton onConfirm={() => remove(p.id, p.amount)} /></span>}
                 </li>
               ))}
             </ul>
@@ -108,7 +123,7 @@ export default function PaymentsPage() {
   const today = todayIso()
   const load = useCallback(async () => {
     if (!season) { setRows([]); return }
-    const { data, error } = await supabase.rpc('payments_table', { p_season: season.id })
+    const { data, error } = await read(supabase.rpc('payments_table', { p_season: season.id }))
     if (error) setErr(tErr(error))
     setRows((data as PayRow[]) ?? [])
   }, [season])

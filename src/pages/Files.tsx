@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FolderTree, FolderUp } from 'lucide-react'
 import { supabase, type Team } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth, isAdmin } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, Modal, PageHeader, ScrollX, SearchInput, Segmented, Spinner, Stat, Td, Th } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -41,14 +42,14 @@ export default function FilesPage() {
   const [summary, setSummary] = useState<Summary | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const load = useCallback(async () => {
-    const { data } = await supabase.from('files').select(FILE_COLS).is('removed_at', null).order('path')
+    const { data } = await read(supabase.from('files').select(FILE_COLS).is('removed_at', null).order('path'))
     setRows((data as FileRow[]) ?? [])
   }, [])
   useEffect(() => { load() }, [load])
   async function picked(list: FileList | null) {
     if (!list?.length || !season) return
     setSummary(null); setProgress({ step: 'register', done: 0, total: list.length })
-    const { data: teams } = await supabase.from('teams').select('name')
+    const { data: teams } = await read(supabase.from('teams').select('name'))
     const res = await loadFolder([...list], { root: project?.sharepoint_root ?? null, teams: ((teams as Pick<Team, 'name'>[]) ?? []).map(x => x.name), seasonStartYear: Number(season.starts_on.slice(0, 4)), onProgress: setProgress })
     setSummary(res); load()
     if (input.current) input.current.value = ''

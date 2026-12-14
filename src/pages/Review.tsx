@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Link } from 'react-router-dom'
 import { Check, ListChecks, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
+import { mutate, useOutbox } from '../lib/outbox'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, SearchInput, Segmented, Select, Spinner, Stat, Textarea, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -96,7 +98,9 @@ function notes(it: ReviewItem): string[] {
 }
 
 interface Pick { on: boolean; selected: boolean; toggle: () => void }
-function ItemCard({ it, decide, open, canDecide, canAccept, can, siblings, bulk, pick }: { it: ReviewItem; decide: (a: Ask) => void; open: (it: ReviewItem) => void; canDecide: boolean; canAccept: boolean; can: (area: string) => boolean
+function ItemCard({ it, decide, open, canDecide, canAccept, can, siblings, bulk, pick, pending }: { it: ReviewItem; decide: (a: Ask) => void; open: (it: ReviewItem) => void; canDecide: boolean; canAccept: boolean; can: (area: string) => boolean
+  /** a decision on it waits to be sent (made without network) */
+  pending?: boolean
   /** the open findings of the same document whose values can be taken together (this one included) */
   siblings: ReviewItem[]; bulk: (b: BulkAsk) => void; pick: Pick }) {
   const d = it.data, f = String(d.field ?? '')
@@ -117,6 +121,7 @@ function ItemCard({ it, decide, open, canDecide, canAccept, can, siblings, bulk,
         <Badge tone={SEV_TONE[it.severity]}>{t(`review.sev.${it.severity}`)}</Badge>
         <span className="text-sm font-semibold text-muted">{t(`review.k.${it.kind}`)}</span>
         {it.status !== 'open' && <Badge tone={it.status === 'done' ? 'good' : 'neutral'}>{t(`review.st.${it.status}`)}</Badge>}
+        {pending && <Badge tone="info">{t('outbox.pendingDecision')}</Badge>}
         <span className="ms-auto text-xs text-muted">{fill('review.since', { date: N(date(it.first_seen)) })}</span>
       </div>
       <div className="mt-2 text-[17px] font-bold"><bdi>{who}</bdi>{it.team_name && <span className="text-sm font-normal text-muted"> · {it.team_name}</span>}</div>
@@ -204,16 +209,18 @@ function BulkLine({ it, action }: { it: ReviewItem; action: BulkAction }) {
   )
 }
 
-function BulkWindow({ ask, onClose, onDone }: { ask: BulkAsk; onClose: () => void; onDone: (n: number) => Promise<void> }) {
+function BulkWindow({ ask, onClose, onDone }: { ask: BulkAsk; onClose: () => void; onDone: (n: number | null) => Promise<void> }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const n = ask.items.length
   async function go() {
     setErr(null); setBusy(true)
-    const { data, error } = await supabase.rpc('review_decide_many', { p_ids: ask.items.map(i => i.id), p_action: ask.action, p_note: note.trim() || null })
-    if (error) { setBusy(false); return setErr(tErr(error)) }
-    await onDone(Number(data ?? 0)); setBusy(false); onClose()
+    // decided only while they are all still open: a decision that waited for the network never overwrites someone else's
+    const r = await mutate('review_decide_many', { p_ids: ask.items.map(i => i.id), p_action: ask.action, p_note: note.trim() || null, p_expect_status: 'open' },
+      t('outbox.l.review_decide_many', { n, action: t(`outbox.act.${ask.action}` as Key) }))
+    if (r.error) { setBusy(false); return setErr(tErr(r.error)) }
+    await onDone(r.queued ? null : Number(r.data ?? 0)); setBusy(false); onClose()
   }
   return (
     <Modal open onClose={onClose} title={t(`review.bulk.${ask.action}Title` as Key, { n })}
@@ -228,16 +235,17 @@ function BulkWindow({ ask, onClose, onDone }: { ask: BulkAsk; onClose: () => voi
   )
 }
 
-function DecideWindow({ ask, onClose, onDone }: { ask: Ask; onClose: () => void; onDone: () => Promise<void> }) {
+function DecideWindow({ ask, onClose, onDone }: { ask: Ask; onClose: () => void; onDone: (queued: boolean) => Promise<void> }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const title = ask.action === 'accept' ? t(ask.item.kind === 'folder_unmatched' ? 'review.m.linkTitle' : 'review.m.acceptTitle') : t(ask.action === 'done' ? 'review.m.doneTitle' : 'review.m.dismissTitle')
   async function go() {
     setErr(null); setBusy(true)
-    const { error } = await supabase.rpc('review_decide', { p_id: ask.item.id, p_action: ask.action, p_value: ask.value ?? null, p_note: note.trim() || null })
-    if (error) { setBusy(false); return setErr(tErr(error)) }
-    await onDone(); setBusy(false); onClose()
+    const r = await mutate('review_decide', { p_id: ask.item.id, p_action: ask.action, p_value: ask.value ?? null, p_note: note.trim() || null, p_expect_status: ask.item.status },
+      t('outbox.l.review_decide', { action: t(`outbox.act.${ask.action}` as Key), kind: t(`review.k.${ask.item.kind}` as Key), player: ask.item.player_name ?? t('review.noPlayer') }))
+    if (r.error) { setBusy(false); return setErr(tErr(r.error)) }
+    await onDone(r.queued); setBusy(false); onClose()
   }
   return (
     <Modal open onClose={onClose} title={title}
@@ -268,8 +276,19 @@ export default function ReviewPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkAsk, setBulkAsk] = useState<BulkAsk | null>(null)
   const [applied, setApplied] = useState<number | null>(null)
+  const [queuedNote, setQueuedNote] = useState(false)
+  // findings with a decision that waits to be sent: shown as such, and not decided twice
+  const outbox = useOutbox()
+  const pendingIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const i of outbox) {
+      if (i.fn === 'review_decide' && typeof i.args.p_id === 'string') ids.add(i.args.p_id)
+      if (i.fn === 'review_decide_many' && Array.isArray(i.args.p_ids)) for (const x of i.args.p_ids) ids.add(String(x))
+    }
+    return ids
+  }, [outbox])
   const load = useCallback(async () => {
-    const [l, c] = await Promise.all([supabase.rpc('review_list'), supabase.rpc('review_counts')])
+    const [l, c] = await Promise.all([read(supabase.rpc('review_list')), read(supabase.rpc('review_counts'))])
     if (l.error || c.error) setErr(tErr(l.error ?? c.error))
     setRows((l.data as ReviewItem[]) ?? []); setCounts((c.data as ReviewCounts) ?? null)
   }, [])
@@ -296,10 +315,11 @@ export default function ReviewPage() {
   const pickAccept = picked.length > 0 && picked.every(r => BULK_ACCEPTS.includes(r.kind) && mayAccept(r))
   const pickable = shown.filter(r => r.status === 'open' && mayDecide(r))
   const toggle = (id: string) => setSelected(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
-  async function bulkDone(n: number) {
-    setSelected(new Set()); setSelecting(false); setApplied(n)
-    await load()
+  async function bulkDone(n: number | null) {
+    setSelected(new Set()); setSelecting(false); setApplied(n); setQueuedNote(n === null)
+    if (n !== null) await load()
   }
+  async function decided(queued: boolean) { setQueuedNote(queued); if (!queued) await load() }
 
   async function rebuild() {
     setErr(null); setBuilt(false); setBuilding(true)
@@ -311,9 +331,10 @@ export default function ReviewPage() {
   // reopening asks nothing: it only puts the item back on the open list
   async function reopen(it: ReviewItem) {
     setErr(null)
-    const { error } = await supabase.rpc('review_decide', { p_id: it.id, p_action: 'reopen', p_value: null, p_note: null })
-    if (error) return setErr(tErr(error))
-    await load()
+    const r = await mutate('review_decide', { p_id: it.id, p_action: 'reopen', p_value: null, p_note: null, p_expect_status: it.status },
+      t('outbox.l.review_decide', { action: t('outbox.act.reopen'), kind: t(`review.k.${it.kind}` as Key), player: it.player_name ?? t('review.noPlayer') }))
+    if (r.error) return setErr(tErr(r.error))
+    await decided(r.queued)
   }
   async function openFile(it: ReviewItem) {
     setErr(null)
@@ -336,6 +357,7 @@ export default function ReviewPage() {
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       {built && <div className="mb-3"><Alert tone="good">{t('review.rebuilt')}</Alert></div>}
       {applied != null && <div className="mb-3"><Alert tone="good">{t('review.bulk.applied', { n: applied })}</Alert></div>}
+      {queuedNote && <div className="mb-3"><Alert tone="info">{t('outbox.queuedNote')}</Alert></div>}
       {rows.length === 0 ? <Card><Empty icon={<ListChecks size={20} />} title={t('review.empty')}>{t('review.emptyHint')}</Empty></Card> : (
         <>
           <div data-tour="review-stats" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -368,7 +390,7 @@ export default function ReviewPage() {
           )}
           {shown.length === 0 ? <Card><Empty icon={<ListChecks size={20} />} title={t('review.noMatch')} /></Card> : (
             <div data-tour="review-list" className={cx('grid items-start gap-3 xl:grid-cols-2', selecting && 'pb-40 sm:pb-24')}>
-              {shown.map(it => <ItemCard key={it.id} it={it} decide={a => a.action === 'reopen' ? reopen(a.item) : setAsk(a)} open={openFile} canDecide={mayDecide(it)} canAccept={mayAccept(it)} can={a => can(a)}
+              {shown.map(it => <ItemCard key={it.id} it={it} decide={a => a.action === 'reopen' ? reopen(a.item) : setAsk(a)} open={openFile} canDecide={mayDecide(it) && !pendingIds.has(it.id)} canAccept={mayAccept(it)} can={a => can(a)} pending={pendingIds.has(it.id)}
                 siblings={it.file_id && FROM_DOC.includes(it.kind) && it.status === 'open' ? byFile.get(it.file_id) ?? [] : []} bulk={b => { setApplied(null); setBulkAsk(b) }}
                 pick={{ on: selecting, selected: selected.has(it.id), toggle: () => toggle(it.id) }} />)}
             </div>
@@ -392,7 +414,7 @@ export default function ReviewPage() {
         </div>
       )}
       {bulkAsk && <BulkWindow ask={bulkAsk} onClose={() => setBulkAsk(null)} onDone={bulkDone} />}
-      {ask && <DecideWindow ask={ask} onClose={() => setAsk(null)} onDone={load} />}
+      {ask && <DecideWindow ask={ask} onClose={() => setAsk(null)} onDone={decided} />}
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Users2 } from 'lucide-react'
 import { supabase, type Team } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Badge, Card, Empty, PageHeader, ScrollX, SearchInput, Select, Spinner, Td, Th } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -18,8 +19,8 @@ export default function PlayersPage() {
   useEffect(() => {
     if (!season) return
     Promise.all([
-      supabase.rpc('squad_list', { p_season: season.id }),
-      supabase.from('teams').select('*').eq('is_active', true).order('sort'),
+      read(supabase.rpc('squad_list', { p_season: season.id })),
+      read(supabase.from('teams').select('*').eq('is_active', true).order('sort')),
     ]).then(([sq, tm]) => { setRows((sq.data as SquadRow[]) ?? []); setTeams((tm.data as Team[]) ?? []) })
   }, [season])
   const shown = useMemo(() => {

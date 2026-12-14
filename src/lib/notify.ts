@@ -3,6 +3,8 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, Banknote, CalendarClock, FileWarning, ListChecks, type LucideIcon } from 'lucide-react'
 import { supabase } from './supabase'
+import { read } from './data'
+import { mutate } from './outbox'
 import { date, hasKey, money, t, type Key } from '../i18n'
 import { fill, showNorm } from './review'
 import { byWords } from './clauses'
@@ -108,7 +110,7 @@ export function NotifyProvider({ userId, children }: { userId: string | null; ch
   const refresh = useCallback(() => {
     if (!userId || busy.current) return
     busy.current = true
-    supabase.rpc('notifications_unread').then(({ data, error }) => { busy.current = false; if (!error) setUnread(Number(data) || 0) })
+    read(supabase.rpc('notifications_unread'), { quiet: true }).then(({ data, error }) => { busy.current = false; if (!error) setUnread(Number(data) || 0) })
   }, [userId])
   useEffect(() => {
     if (!userId) return
@@ -124,7 +126,12 @@ export function NotifyProvider({ userId, children }: { userId: string | null; ch
       .subscribe()
     return () => { window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); window.clearInterval(id); supabase.removeChannel(ch) }
   }, [userId, refresh])
-  const markRead = useCallback(async (id: string) => { await supabase.rpc('notification_read', { p_id: id }); refresh(); setVersion(v => v + 1) }, [refresh])
-  const markAll = useCallback(async () => { await supabase.rpc('notifications_read_all'); setUnread(0); setVersion(v => v + 1) }, [])
+  // marking read works without network too: it waits in the queue and the count goes down at once
+  const markRead = useCallback(async (id: string) => {
+    const r = await mutate('notification_read', { p_id: id }, t('outbox.l.notification_read'))
+    if (r.queued) setUnread(u => Math.max(0, u - 1)); else refresh()
+    setVersion(v => v + 1)
+  }, [refresh])
+  const markAll = useCallback(async () => { await mutate('notifications_read_all', {}, t('outbox.l.notifications_read_all')); setUnread(0); setVersion(v => v + 1) }, [])
   return createElement(Ctx.Provider, { value: { unread, version, refresh, markRead, markAll } }, children)
 }

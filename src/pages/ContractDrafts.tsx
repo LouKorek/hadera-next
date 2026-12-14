@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, FilePlus2, FileSignature } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Badge, Button, Card, Empty, Modal, PageHeader, ScrollX, SearchInput, Spinner, Td, Th, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -20,7 +21,7 @@ function NewDraft({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('')
   useEffect(() => {
     if (!season) { setSquad([]); return }
-    supabase.rpc('squad_list', { p_season: season.id }).then(({ data }) => setSquad((data as SquadRow[]) ?? []))
+    read(supabase.rpc('squad_list', { p_season: season.id })).then(({ data }) => setSquad((data as SquadRow[]) ?? []))
   }, [season])
   const all = useMemo(() => [...new Map((squad ?? []).map(r => [r.player_id, r])).values()].sort((a, b) => a.full_name.localeCompare(b.full_name, 'he')), [squad])
   const shown = useMemo(() => {

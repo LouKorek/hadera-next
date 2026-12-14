@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { Link } from 'react-router-dom'
 import { CheckCircle2, CircleDashed, CloudOff, FileText, FolderSync, PlugZap, RefreshCcw, TriangleAlert, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, PHONE, ScrollX, Spinner, Td, Th, cx, useMedia } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { fill } from '../lib/review'
@@ -16,7 +17,7 @@ interface Run {
   started_at: string; finished_at: string | null; files_seen: number; files_new: number; files_changed: number; files_removed: number; files_uploaded: number
   duration_ms: number | null; error: string | null; error_code: string | null; graph_code: string | null
 }
-interface Settings { host: string; site_path: string; library: string; folder: string; every_minutes: number; auto_read_per_day: number }
+interface Settings { host: string; site_path: string; library: string; folder: string; every_minutes: number; auto_read_per_day: number; auto: boolean }
 interface Status {
   connection: Conn; set_up: boolean; missing: ('tenant' | 'client' | 'secret')[]; not_set_up_at: string | null; last_ok_at: string | null; last_sync_at: string | null
   last_manual_at: string | null; last_error_code: string | null; last_graph_code: string | null; fail_streak: number; last_check: Step[] | null; checked_at: string | null
@@ -95,6 +96,42 @@ function SettingsCard({ s, onSaved }: { s: Status; onSaved: () => void }) {
   )
 }
 
+/** The clock of the sync: on or paused. Everyone who sees the screen sees its state; the owner and admins switch it. */
+function AutoCard({ s, onSaved }: { s: Status; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const on = s.settings.auto === true
+  async function flip() {
+    setBusy(true); setMsg(null)
+    const { error } = await supabase.rpc('sync_settings_set', { p: { auto: !on } })
+    setBusy(false)
+    if (error) { setMsg({ ok: false, text: tErr(error) }); return }
+    setMsg({ ok: true, text: t('sync.auto.saved', { state: t(on ? 'sync.auto.off' : 'sync.auto.on') }) }); onSaved()
+  }
+  return (
+    <Card data-tour="sync-auto" className="mt-5 p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold">{t('sync.auto.title', { n: s.settings.every_minutes })}: <span className={on ? 'text-good' : 'text-warn'}>{t(on ? 'sync.auto.on' : 'sync.auto.off')}</span></h2>
+          <p className="mt-1 text-[15px] leading-relaxed text-muted">{t(on ? 'sync.auto.onHint' : 'sync.auto.offHint')}</p>
+          {!s.can_edit && <p className="mt-1 text-sm text-muted">{t('sync.auto.onlyAdmins')}</p>}
+          {msg && <p className={cx('mt-1 text-sm font-semibold', msg.ok ? 'text-good' : 'text-danger')} role="status">{msg.text}</p>}
+        </div>
+        {s.can_edit && (
+          <button type="button" role="switch" aria-checked={on} disabled={busy} onClick={flip}
+            aria-label={t('sync.auto.title', { n: s.settings.every_minutes })}
+            className="inline-flex min-h-11 shrink-0 items-center gap-3 self-start rounded-full border border-line-2 bg-card py-1.5 pe-4 ps-1.5 font-semibold hover:border-text/40 disabled:opacity-60 sm:self-auto">
+            <span className={cx('relative h-7 w-12 rounded-full transition-colors', on ? 'bg-good' : 'bg-black/20')}>
+              <span className={cx('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all', on ? 'end-0.5' : 'start-0.5')} />
+            </span>
+            {t(on ? 'sync.auto.turnOff' : 'sync.auto.turnOn')}
+          </button>
+        )}
+      </div>
+    </Card>
+  )
+}
+
 export default function SyncPage() {
   const [s, setS] = useState<Status | null>(null)
   const [loadErr, setLoadErr] = useState(false)
@@ -102,7 +139,7 @@ export default function SyncPage() {
   const [asking, setAsking] = useState<'sync' | 'check' | null>(null)
   const phone = useMedia(PHONE)
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('sync_status')
+    const { data, error } = await read(supabase.rpc('sync_status'))
     if (error || !data) { setLoadErr(true); return }
     setLoadErr(false); setS(data as Status)
   }, [])
@@ -128,7 +165,7 @@ export default function SyncPage() {
   const Icon = s.connection === 'ok' ? RefreshCcw : s.connection === 'error' ? TriangleAlert : notSetUp ? CloudOff : PlugZap
   const checking = s.running?.mode === 'check'
   const steps: Step[] = (checking ? s.running?.steps : s.last_check) ?? [{ step: 'token', ok: null, code: null }, { step: 'site', ok: null, code: null }, { step: 'folder', ok: null, code: null }]
-  const next: ReactNode = s.next_run_at && !s.running ? (notSetUp ? t('sync.nextAfterSetup') : new Date(s.next_run_at).getTime() - Date.now() < 60_000 ? t('sync.nextSoon')
+  const next: ReactNode = s.next_run_at && !s.running && s.settings.auto !== false ? (notSetUp ? t('sync.nextAfterSetup') : new Date(s.next_run_at).getTime() - Date.now() < 60_000 ? t('sync.nextSoon')
     : fill('sync.nextAbout', { time: <span className="num">{date(s.next_run_at) === date(new Date().toISOString()) ? hm(s.next_run_at) : when(s.next_run_at)}</span> })) : null
   return (
     <div>
@@ -170,6 +207,8 @@ export default function SyncPage() {
           </div>
         </div>
       </Card>
+
+      <AutoCard s={s} onSaved={load} />
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Card data-tour="sync-check" className="p-5">

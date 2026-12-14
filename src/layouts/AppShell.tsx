@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { CircleHelp, LogOut, Menu, X } from 'lucide-react'
 import { NAV, stateOf } from '../lib/nav'
@@ -12,6 +12,34 @@ import { Crest } from '../lib/brand'
 import { t } from '../i18n'
 import Bell from '../components/Bell'
 import { NotifyProvider, useNotify } from '../lib/notify'
+import { OfflineBar } from '../components/Offline'
+import { resetStale, useStale } from '../lib/data'
+import { useOutboxRunner } from '../lib/outbox'
+
+/** A window is open on the screen: reading the screen again now would close it and lose what was typed. */
+const dialogOpen = () => !!document.querySelector('[role=dialog]')
+
+/**
+ * The screen reads again (it is mounted afresh) when it showed kept data and the network answered (once per visit, so
+ * a slow network cannot make it read again and again: after that the bar offers a button), when the network comes
+ * back, and after writes that waited were sent; never while a window is open on it.
+ */
+function usePageRefresh(pathname: string) {
+  const [key, setKey] = useState(0)
+  const stale = useStale()
+  const auto = useRef(false)
+  const refresh = useCallback(() => { resetStale(); setKey(k => k + 1) }, [])
+  // a new screen starts with nothing kept shown (before its own reads start)
+  useLayoutEffect(() => { resetStale(); auto.current = false }, [pathname])
+  useEffect(() => {
+    const fresh = () => { if (!auto.current && !dialogOpen()) { auto.current = true; refresh() } }
+    const back = () => { if (stale.since !== null && !dialogOpen()) refresh() }
+    const sent = () => { if (!dialogOpen()) refresh() }
+    window.addEventListener('hn:fresh', fresh); window.addEventListener('hn:sent', sent); window.addEventListener('online', back)
+    return () => { window.removeEventListener('hn:fresh', fresh); window.removeEventListener('hn:sent', sent); window.removeEventListener('online', back) }
+  }, [refresh, stale.since])
+  return { key, refresh }
+}
 
 function Sidebar({ onNavigate, onClose, bell }: { onNavigate?: () => void; onClose?: () => void; bell?: ReactNode }) {
   const { profile, season, signOut, can } = useAuth()
@@ -107,6 +135,8 @@ export default function AppShell() {
   const { profile } = useAuth()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
+  const page = usePageRefresh(pathname)
+  useOutboxRunner(profile?.id ?? null)
   useLockScroll(open)
   useEffect(() => { setOpen(false) }, [pathname])
   useEffect(() => {
@@ -143,7 +173,8 @@ export default function AppShell() {
         )}
 
         <main className="mx-auto max-w-[1240px] px-4 pb-[max(2.5rem,var(--safe-bottom))] pt-5 sm:px-7 sm:pt-7 lg:ms-64 lg:max-w-none lg:px-9">
-          <Suspense fallback={<Spinner />}><Outlet /></Suspense>
+          <OfflineBar onRefresh={page.refresh} />
+          <Suspense fallback={<Spinner />}><Fragment key={page.key}><Outlet /></Fragment></Suspense>
         </main>
       </div>
       </NotifyProvider>

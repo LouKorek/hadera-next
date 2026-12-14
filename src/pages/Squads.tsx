@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { supabase, type Department, type Team } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Card, PageHeader, Spinner, Stat } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -16,9 +17,9 @@ export default function SquadsPage() {
   useEffect(() => {
     if (!season) return
     Promise.all([
-      supabase.rpc('squad_list', { p_season: season.id }),
-      supabase.from('teams').select('*').eq('is_active', true).order('sort'),
-      supabase.from('departments').select('*').order('sort'),
+      read(supabase.rpc('squad_list', { p_season: season.id })),
+      read(supabase.from('teams').select('*').eq('is_active', true).order('sort')),
+      read(supabase.from('departments').select('*').order('sort')),
     ]).then(([sq, tm, dp]) => { setRows((sq.data as SquadRow[]) ?? []); setTeams((tm.data as Team[]) ?? []); setDeps((dp.data as Department[]) ?? []) })
   }, [season])
   if (!rows) return <Spinner />

@@ -25,7 +25,7 @@ SQUAD = [{'player_id': uid(1000 + i), 'name_check': i % 9 == 0, 'full_name': f'{
           'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
           'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
 PROFILE = {'id': U, 'username': 'bench', 'full_name': 'משתמש בדיקה', 'phone': None, 'role': 'owner', 'status': 'active', 'lang': 'he', 'org_id': uid(1), 'project_id': P,
-           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities', 'review', 'doc-reading', 'deadlines', 'transfers', 'contract-clauses', 'notifications', 'bell', 'assistant'], 'invite_expires_at': None,
+           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities', 'review', 'doc-reading', 'deadlines', 'transfers', 'contract-clauses', 'notifications', 'bell', 'assistant', 'reports'], 'invite_expires_at': None,
            'invite_accepted_at': '2026-12-01T10:00:00Z', 'approved_at': '2026-12-01T10:00:00Z', 'last_seen_at': '2026-12-13T09:00:00Z', 'created_at': '2026-12-01T10:00:00Z'}
 USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role=r, status=s, last_seen_at=ls, invite_accepted_at=ia)
                      for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
@@ -295,7 +295,7 @@ def srun(n, mode, trig, status, mins, new=0, ch=0, rm=0, up=0, dur=None, code=No
     st = ago(minutes=mins)
     return {'id': uid(8100 + n), 'kind': 'manual' if trig == 'files' else 'auto', 'mode': mode, 'trigger': trig, 'status': status, 'started_at': st, 'finished_at': None if status == 'running' else st,
             'files_seen': 88, 'files_new': new, 'files_changed': ch, 'files_removed': rm, 'files_uploaded': up, 'duration_ms': dur, 'error': code, 'error_code': code, 'graph_code': graph}
-SYNC_SET = {'host': 'haderafc.sharepoint.com', 'site_path': '', 'library': 'Documents', 'folder': 'Hadera System', 'every_minutes': 15, 'auto_read_per_day': 10}
+SYNC_SET = {'host': 'haderafc.sharepoint.com', 'site_path': '', 'library': 'Documents', 'folder': 'Hadera System', 'every_minutes': 15, 'auto_read_per_day': 10, 'auto': True}
 STEPS_OK = [{'step': 'token', 'ok': True, 'code': None}, {'step': 'site', 'ok': True, 'code': None}, {'step': 'folder', 'ok': True, 'code': None}]
 SYNC_RUNS = [srun(1, 'sync', 'clock', 'ok', 6, 2, 1, 0, 3, 8400), srun(2, 'sync', 'clock', 'ok', 21, 0, 0, 0, 0, 2100), srun(3, 'sync', 'person', 'partial', 52, 61, 0, 0, 61, 99000, 'err.sync_budget'),
              srun(4, 'sync', 'clock', 'ok', 45, 27, 0, 1, 27, 71000), srun(5, 'check', 'person', 'ok', 60, dur=1900), srun(6, 'sync', 'files', None, 60 * 26, 88, 0, 0, 88)]
@@ -305,7 +305,7 @@ SYNC_STATUS = {
            'next_run_at': ago(minutes=-9), 'can_edit': True, 'settings': SYNC_SET, 'read_today': 7, 'read_waiting': 2, 'runs': SYNC_RUNS},
     'off': {'connection': 'not_configured', 'set_up': False, 'missing': ['tenant', 'secret'], 'not_set_up_at': ago(minutes=12), 'last_ok_at': None, 'last_sync_at': None, 'last_manual_at': ago(hours=26),
             'last_error_code': 'err.sync_not_set_up', 'last_graph_code': None, 'fail_streak': 0, 'last_check': [{'step': 'token', 'ok': False, 'code': 'err.sync_not_set_up'}, {'step': 'site', 'ok': None, 'code': None}, {'step': 'folder', 'ok': None, 'code': None}],
-            'checked_at': ago(minutes=12), 'running': None, 'next_run_at': ago(minutes=-48), 'can_edit': True, 'settings': SYNC_SET, 'read_today': 0, 'read_waiting': 0,
+            'checked_at': ago(minutes=12), 'running': None, 'next_run_at': ago(minutes=-48), 'can_edit': True, 'settings': dict(SYNC_SET, auto=False), 'read_today': 0, 'read_waiting': 0,
             'runs': [srun(7, 'check', 'person', 'not_set_up', 12, dur=400, code='err.sync_not_set_up'), SYNC_RUNS[-1]]},
     'failing': {'connection': 'error', 'set_up': True, 'missing': [], 'not_set_up_at': None, 'last_ok_at': ago(hours=3), 'last_sync_at': ago(hours=3), 'last_manual_at': ago(hours=26),
                 'last_error_code': 'err.sync_auth', 'last_graph_code': 'AADSTS7000215', 'fail_streak': 4,
@@ -314,6 +314,108 @@ SYNC_STATUS = {
                 'next_run_at': None, 'can_edit': True, 'settings': SYNC_SET, 'read_today': 10, 'read_waiting': 4,
                 'runs': [srun(9, 'sync', 'clock', 'failed', 15 * i, dur=1200, code='err.sync_auth', graph='AADSTS7000215') for i in range(1, 5)] + SYNC_RUNS[:3]},
 }
+
+# stage 9b: the reports, worked out here from the same invented fixtures as the screens (the database does it for real)
+def _team_sort(name): return next((t['sort'] for t in TEAMS if t['name'] == name), 100000)
+def _head(report, title, team=None, season=True, filters=None):
+    tn = next((t['name'] for t in TEAMS if t['id'] == team), None)
+    return {'report': report, 'title': title, 'club': 'הפועל חדרה', 'season_id': S if season else None, 'season': '2026/27' if season else None, 'team_id': team, 'team': tn,
+            'filters': filters or {}, 'generated_at': NOW.isoformat(), 'today': TODAY, 'by': 'משתמש בדיקה',
+            'file_name': f"הפועל חדרה - {title} - {tn or 'כל הקבוצות'} - {TODAY}"}
+def _by_team(rows, keys, count=None):
+    out = {}
+    for r in rows:
+        x = out.setdefault(r.get('team'), {k: 0 for k in keys} | ({count: 0} if count else {}))
+        for k in keys: x[k] += r.get(k) or 0
+        if count: x[count] += 1
+    return [dict(team=k, **v) for k, v in sorted(out.items(), key=lambda kv: (_team_sort(kv[0]), kv[0] or ''))]
+def report(name, f):
+    team = f.get('team'); tn = next((t['name'] for t in TEAMS if t['id'] == team), None)
+    keep = lambda r: not tn or r.get('team_name', r.get('team')) == tn
+    if name == 'contracts':
+        rows = [{'player': c['full_name'], 'team': c['team_name'], 'state': c['state'], 'origin': c['origin'], 'starts_on': c['starts_on'], 'ends_on': c['ends_on'], 'ends_approx': c['ends_approx'],
+                 'monthly_agorot': c['monthly_agorot'], 'pay_months': c['pay_months'], 'season_total_agorot': c['season_total_agorot'], 'signed': c['signed'], 'has_file': c['documents'] > 0} for c in CONTRACTS if keep(c)]
+        teams = [{'team': x['team'], 'contracts': x['n'], 'monthly_agorot': x['monthly_agorot'], 'season_total_agorot': x['season_total_agorot'], 'signed': x['signed'], 'with_file': x['with_file']}
+                 for x in _by_team([dict(r, signed=1 if r['signed'] else 0, with_file=1 if r['has_file'] else 0) for r in rows], ['monthly_agorot', 'season_total_agorot', 'signed', 'with_file'], 'n')]
+        tot = {'contracts': len(rows), 'monthly_agorot': sum(r['monthly_agorot'] or 0 for r in rows), 'season_total_agorot': sum(r['season_total_agorot'] or 0 for r in rows),
+               'signed': sum(1 for r in rows if r['signed']), 'with_file': sum(1 for r in rows if r['has_file'])}
+        return {'head': _head(name, 'חוזים לפי קבוצה', team, filters={'season': S, 'team': team}), 'rows': rows, 'teams': teams, 'totals': tot}
+    lo, hi = f.get('from') or '0000', f.get('to') or '9999'
+    cells = [(p, m) for p in PAY if keep(p) for m in p['months'] if lo <= m['month'] <= hi]
+    if name == 'pay_schedule':
+        due = [(p, m) for p, m in cells if (m['due'] or 0) > 0]
+        months = sorted({m['month'] for _, m in due})
+        rows = []
+        for p in PAY:
+            c = {m['month']: m['due'] for q, m in due if q is p}
+            if c: rows.append({'player': p['full_name'], 'team': p['team_name'], 'cells': c, 'total': sum(c.values())})
+        teams = {}
+        for r in rows:
+            x = teams.setdefault(r['team'], {'team': r['team'], 'cells': {}, 'total': 0})
+            for k, v in r['cells'].items(): x['cells'][k] = x['cells'].get(k, 0) + v
+            x['total'] += r['total']
+        tc = {mo: sum(m['due'] for _, m in due if m['month'] == mo) for mo in months}
+        return {'head': _head(name, 'לוח תשלומים חודשי', team, filters={'season': S, 'team': team, 'from': f.get('from'), 'to': f.get('to')}), 'months': months, 'rows': rows,
+                'teams': sorted(teams.values(), key=lambda x: _team_sort(x['team'])), 'totals': {'cells': tc, 'total': sum(tc.values()), 'players': len(rows)}}
+    if name == 'paid_vs_due':
+        rows = []
+        for p in PAY:
+            ms = [m for q, m in cells if q is p]
+            if not ms: continue
+            sd = sum(m['due'] or 0 for m in ms); td = sum(m['due'] or 0 for m in ms if m['due_on'] and m['due_on'] <= TODAY); pd = sum(m['paid'] or 0 for m in ms)
+            b = td - pd; mo = p['monthly_agorot']
+            rows.append({'player': p['full_name'], 'team': p['team_name'], 'monthly_agorot': mo, 'season_due_agorot': sd, 'due_to_date_agorot': td, 'paid_agorot': pd, 'balance_agorot': b,
+                         'months_behind': -(-b // mo) if b > 0 and mo else 0})
+        keys = ['season_due_agorot', 'due_to_date_agorot', 'paid_agorot', 'balance_agorot']
+        teams = _by_team([dict(r, open_agorot=max(r['balance_agorot'], 0), owing=1 if r['balance_agorot'] > 0 else 0) for r in rows], keys + ['open_agorot', 'owing'], 'players')
+        tot = {k: sum(r[k] for r in rows) for k in keys} | {'players': len(rows), 'open_agorot': sum(max(r['balance_agorot'], 0) for r in rows), 'owing': sum(1 for r in rows if r['balance_agorot'] > 0)}
+        return {'head': _head(name, 'שולם מול מגיע', team, filters={'season': S, 'team': team, 'from': f.get('from'), 'to': f.get('to')}), 'rows': rows, 'teams': teams, 'totals': tot}
+    if name == 'liabilities':
+        st = []
+        for p in PAY:
+            if not keep(p): continue
+            pool = sum(m['paid'] or 0 for m in p['months']); cum = 0
+            for m in sorted(p['months'], key=lambda m: m['month']):
+                d = m['due'] or 0; o = d - min(d, max(0, pool - cum)); cum += d
+                st.append((p['team_name'], m['month'], d, m['paid'] or 0, o, m['due_on']))
+        months = sorted({x[1] for x in st})
+        due_on = lambda mo: min([x[5] for x in st if x[1] == mo and x[5]] or [f"{int(mo[:4]) + (mo[5:7] == '12')}-{int(mo[5:7]) % 12 + 1:02d}-09"])
+        cell = lambda xs: {'due': sum(x[2] for x in xs), 'paid': sum(x[3] for x in xs), 'open': sum(x[4] for x in xs)}
+        teams = []
+        for tname in sorted({x[0] for x in st}, key=lambda n: (_team_sort(n), n or '')):
+            xs = [x for x in st if x[0] == tname]
+            teams.append({'team': tname, 'cells': {mo: cell([x for x in xs if x[1] == mo]) for mo in months if any(x[1] == mo for x in xs)}, **cell(xs)})
+        tot = {'cells': {mo: cell([x for x in st if x[1] == mo]) for mo in months}, **cell(st), 'open_past': sum(x[4] for x in st if due_on(x[1]) < TODAY)}
+        fc = [{'season': '2027/28', 'due': 5420000, 'players': 3, 'teams': [{'team': 'נוער', 'due': 3750000, 'players': 2}, {'team': 'נערים א על', 'due': 1670000, 'players': 1}]}]
+        return {'head': _head(name, 'התחייבויות לעונה ותחזית', team, filters={'season': S, 'team': team}), 'months': [{'month': mo, 'due_on': due_on(mo), 'past': due_on(mo) < TODAY} for mo in months],
+                'teams': teams, 'totals': tot, 'forecast': fc}
+    if name == 'deadlines':
+        rows = [{'kind': d['kind'], 'on_date': d['on_date'], 'days_left': d['days_left'], 'severity': d['severity'], 'player': d['player_name'], 'team': d['team_name'], 'by': d['data'].get('by'),
+                 'text': d['data'].get('text'), 'direction': d['data'].get('direction'), 'counter_club': d['data'].get('counter_club'), 'ends_approx': d['data'].get('ends_approx'),
+                 'binding': d['data'].get('binding'), 'file_name': d['file_name']} for d in DEADLINES if keep(d)]
+        cnt = lambda k, v: sum(1 for r in rows if r[k] == v)
+        return {'head': _head(name, 'אופציות ומועדים', team, season=False, filters={'team': team}), 'rows': rows,
+                'totals': {'count': len(rows), 'by_severity': {s: cnt('severity', s) for s in ('overdue', 'high', 'medium', 'low')}, 'by_kind': {k: cnt('kind', k) for k in ('contract_end', 'option', 'loan_end')}}}
+    if name == 'missing':
+        have = {c['player_id'] for c in CONTRACTS}
+        nc = [{'player': r['full_name'], 'team': r['team_name'], 'status': r['status']} for r in SQUAD if r['player_id'] not in have and keep(r)][:9]
+        snf = [{'player': c['full_name'], 'team': c['team_name'], 'signed': c['signed'], 'sheet_has_contract': c['sheet_has_contract']} for c in CONTRACTS if (c['signed'] or c['sheet_has_contract']) and c['documents'] == 0 and keep(c)]
+        mu = [{'player': C[1]['full_name'], 'team': C[1]['team_name'], 'doc_kind': 'minor', 'file_name': CFILES[1]['name']}] if keep(C[1]) else []
+        return {'head': _head(name, 'שחקנים בלי חוזה ומסמכים חסרים', team, filters={'season': S, 'team': team}), 'no_contract': nc, 'signed_no_file': snf, 'minor_unsigned': mu,
+                'totals': {'no_contract': len(nc), 'signed_no_file': len(snf), 'minor_unsigned': len(mu)}}
+    if name == 'review':
+        rows = [{'kind': r['kind'], 'severity': r['severity'], 'player': r['player_name'], 'team': r['team_name'], 'file_name': r['file_name'], 'first_seen': r['first_seen'], 'last_seen': r['last_seen'],
+                 'data': {k: v for k, v in r['data'].items() if k != 'candidates'}} for r in OPEN if keep(r)]
+        rows.sort(key=lambda r: ({'high': 0, 'medium': 1, 'low': 2}[r['severity']], r['kind']))
+        return {'head': _head(name, 'פריטים פתוחים לבדיקה', team, season=False, filters={'team': team}), 'rows': rows,
+                'totals': {'total': len(rows), 'by_kind': {k: sum(1 for r in rows if r['kind'] == k) for k in {r['kind'] for r in rows}},
+                           'by_severity': {v: sum(1 for r in rows if r['severity'] == v) for v in ('high', 'medium', 'low') if any(r['severity'] == v for r in rows)}}}
+    raise KeyError(name)
+def report_empty(name, f):
+    r = report(name, f)
+    for k in ('rows', 'no_contract', 'signed_no_file', 'minor_unsigned', 'teams', 'months', 'forecast'):
+        if k in r: r[k] = []
+    return r
 RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
        'payments_table': PAY, 'payment_add': uid(39999), 'payment_delete': None, 'payments_build': {'payments': 37},
        'review_list': REVIEW, 'review_counts': REVIEW_COUNTS, 'review_decide': {'id': uid(9501), 'status': 'done'}, 'review_build': {'found': 16, 'gone': 0},
@@ -325,6 +427,7 @@ RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUA
        'push_devices': PUSH_DEVICES, 'push_public_key': 'B' + 'A' * 86, 'push_subscribe': uid(9990), 'push_unsubscribe': True, 'push_test': 1,
        'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'},
        'sync_status': SYNC_STATUS['on'], 'sync_request': {'status': 'started', 'run_id': uid(8199)}, 'sync_check': {'status': 'started', 'run_id': uid(8199)}, 'sync_settings_set': SYNC_SET,
+       'apply_once': {'status': 'applied', 'result': None},
        'ai_usage_summary': USAGE, 'ai_budget_set': {'target_usd': 50}, 'assistant_thread_rename': None, 'assistant_thread_delete': None}
 def jwt():
     b = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
@@ -338,6 +441,9 @@ SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('pl
            ('notifications', '/notifications'), ('notif-prefs-off', '/notifications?tab=prefs', 'push:off'), ('notif-prefs-on', '/notifications?tab=prefs', 'push:on'),
            ('notif-prefs-blocked', '/notifications?tab=prefs', 'push:blocked'), ('notif-prefs-unsupported', '/notifications?tab=prefs', 'push:unsupported'),
            ('notif-defaults', '/notifications?tab=defaults'), ('bell', '/', 'bell'), ('bell-review', '/review', 'bell'), ('soon-attendance', '/attendance'),
+           ('reports', '/reports'), ('reports-schedule', '/reports?r=pay_schedule'), ('reports-paid', f"/reports?r=paid_vs_due&team={TEAMS[1]['id']}&from=2026-08-01&to=2026-11-01"),
+           ('reports-liabilities', '/reports?r=liabilities'), ('reports-deadlines', '/reports?r=deadlines'), ('reports-missing', '/reports?r=missing'), ('reports-review', '/reports?r=review'),
+           ('reports-empty', '/reports?r=contracts&bench=empty'), ('payments-offline', '/payments', 'offline'),
            ('assistant', f'/assistant?thread={T1}'), ('assistant-empty', '/assistant'), ('assistant-fail', f'/assistant?thread={T2}'), ('ai-usage', '/assistant?tab=usage')]
 async def act(pg, what):
     """What a screen does before its picture: the review list in selection mode, or its window of values taken together."""
@@ -349,6 +455,15 @@ async def act(pg, what):
         await pg.locator('[data-tour=bell]:visible').first.click()
     elif what == 'bulk':
         await pg.get_by_role('button', name=re.compile('לאמץ את כל הערכים מהמסמך הזה')).first.click()
+    elif what == 'offline':
+        # the screens were read online (their copies are kept, their code is loaded); then the network goes and the
+        # payments screen is opened again: it shows the kept copy, the line that says from when, and the banner
+        go = lambda path: pg.evaluate(f"history.pushState({{}}, '', '{path}'); dispatchEvent(new PopStateEvent('popstate'))")
+        await go('/review'); await pg.wait_for_timeout(900)
+        await go('/payments'); await pg.wait_for_timeout(700)
+        await pg.context.set_offline(True)
+        await go('/review'); await pg.wait_for_timeout(400)
+        await go('/payments'); await pg.wait_for_timeout(900)
     await pg.wait_for_timeout(300)
 # the push card in each state: the browser's Push API faked before the page loads (the bench blocks service workers)
 PUSH_FAKE = """(() => { const st = '%s';
@@ -380,6 +495,9 @@ async def answer(route):
         out = RPC.get(name[4:])
         if name == 'rpc/sync_status':
             out = SYNC_STATUS.get(BENCH['variant'], out)
+        if name in ('rpc/report_run', 'rpc/report_export'):
+            body = json.loads(req.post_data or '{}')
+            out = (report_empty if BENCH['variant'] == 'empty' else report)(body.get('p_report'), body.get('p_filters') or {})
         if name == 'rpc/clauses_list':
             arg = json.loads(req.post_data or '{}').get('p_contract')
             if arg: out = [k for k in out if k['contract_id'] == arg]
@@ -418,6 +536,7 @@ async def main():
                       const small = innerWidth < 900 ? [...document.querySelectorAll('a[href], button, select, input:not([type=hidden])')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 40 && !e.closest('table, .tap-auto, p, dd, .text-sm') }).slice(0, 4).map(e => e.tagName + ':' + (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 24) + ':' + Math.round(e.getBoundingClientRect().height)) : [];
                       return { sw: document.documentElement.scrollWidth, w, wide, small, dir: document.documentElement.dir, text: document.body.innerText.length } }""")
                     await pg.screenshot(path=f'{OUT}/{name}-{label}.png', full_page=True)
+                    if todo and todo[0] == 'offline': await ctx.set_offline(False)
                     problems = ([f"wider than the screen ({m['sw']}>{m['w']}) {m['wide']}"] if m['sw'] > m['w'] + 1 else []) + ([f"small tap targets {m['small']}"] if m['small'] else []) + ([f'console: {errs[:2]}'] if errs else []) + (['not right to left'] if m['dir'] != 'rtl' else []) + (['empty screen'] if m['text'] < 40 else [])
                     print(('FAIL' if problems else 'ok  '), f'{name:16}{label:12}', '; '.join(problems))
                     if problems: bad.append(name)
@@ -425,4 +544,5 @@ async def main():
                 await ctx.close()
         await b.close()
     sys.exit(1 if bad else 0)
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

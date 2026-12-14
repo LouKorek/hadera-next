@@ -21,10 +21,13 @@ export function t(key: Key, vars?: Record<string, string | number>): string {
 }
 export const hasKey = (k: string): k is Key => k in he
 
-/** What went wrong, in the user's words. The database raises codes ("err.username_taken"); anything else is a general line. */
+/** What went wrong, in the user's words. The database raises codes ("err.username_taken"); a request that found no
+ *  network says so plainly (the action needs one); anything else is a general line. */
 export function tErr(e: unknown): string {
   const m = typeof e === 'string' ? e : (e as { message?: string } | null)?.message ?? ''
-  return hasKey(m) ? t(m) : t('err.general')
+  if (hasKey(m)) return t(m)
+  if (/Failed to fetch|NetworkError|Load failed|fetch failed|Network request failed|ERR_INTERNET_DISCONNECTED|ERR_NETWORK/i.test(m)) return t('err.offline')
+  return t('err.general')
 }
 
 const nf = new Intl.NumberFormat('he-IL')
@@ -38,4 +41,11 @@ export function date(iso: string | null | undefined): string {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
   if (!y || !m || !d) return ''
   return `${String(d).padStart(2, '0')}.${String(m).padStart(2, '0')}.${y}`
+}
+
+/** "14.12.2026 18:05": a moment in the device's local time, the date as everywhere dd.mm.yyyy */
+export function dateTime(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${date(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)} ${d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`
 }

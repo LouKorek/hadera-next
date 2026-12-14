@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase, type Department, type Team } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, ScrollX, Spinner, Td, Th } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -41,7 +42,7 @@ export default function SettingsPage() {
   const [deps, setDeps] = useState<Department[]>([])
   const [edit, setEdit] = useState<Team | null>(null)
   const load = useCallback(async () => {
-    const [tm, dp] = await Promise.all([supabase.from('teams').select('*').order('sort'), supabase.from('departments').select('*').order('sort')])
+    const [tm, dp] = await Promise.all([read(supabase.from('teams').select('*').order('sort')), read(supabase.from('departments').select('*').order('sort'))])
     setTeams((tm.data as Team[]) ?? []); setDeps((dp.data as Department[]) ?? [])
   }, [])
   useEffect(() => { load() }, [load])

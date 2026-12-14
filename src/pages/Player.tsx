@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeftRight, Banknote, ChevronRight, FilePen, FileSignature, Lock, Pencil, UserX } from 'lucide-react'
 import { supabase, type Team } from '../lib/supabase'
+import { read } from '../lib/data'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Spinner } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -63,14 +64,14 @@ export default function PlayerPage() {
   useEffect(() => {
     if (!id) return
     Promise.all([
-      supabase.from('players').select('id, full_name, first_name, last_name, name_check, birth_date, position, notes').eq('id', id).maybeSingle(),
-      supabase.from('team_players').select('team_id, season_id, status, years_at_club, minutes_target, loan_club').eq('player_id', id),
-      supabase.from('teams').select('*').order('sort'),
-      supabase.from('player_registrations').select('ifa_player_no, season_id').eq('player_id', id),
-      supabase.from('player_aliases').select('alias').eq('player_id', id),
+      read(supabase.from('players').select('id, full_name, first_name, last_name, name_check, birth_date, position, notes').eq('id', id).maybeSingle()),
+      read(supabase.from('team_players').select('team_id, season_id, status, years_at_club, minutes_target, loan_club').eq('player_id', id)),
+      read(supabase.from('teams').select('*').order('sort')),
+      read(supabase.from('player_registrations').select('ifa_player_no, season_id').eq('player_id', id)),
+      read(supabase.from('player_aliases').select('alias').eq('player_id', id)),
       seesPrivate ? supabase.from('player_private').select('id_number, address').eq('player_id', id).maybeSingle() : Promise.resolve({ data: null }),
       seesPrivate ? supabase.from('player_guardians').select('id, full_name, relation, phone').eq('player_id', id) : Promise.resolve({ data: [] }),
-      seesContracts && season ? supabase.from('contracts').select('id').eq('player_id', id).eq('season_id', season.id).limit(1) : Promise.resolve({ data: [] }),
+      seesContracts && season ? read(supabase.from('contracts').select('id').eq('player_id', id).eq('season_id', season.id).limit(1)) : Promise.resolve({ data: [] }),
     ]).then(([pl, sq, tm, reg, al, pr, gu, ct]) => {
       setContractId(((ct.data as { id: string }[] | null) ?? [])[0]?.id ?? null)
       setSquads((sq.data as Squad[]) ?? []); setTeams((tm.data as Team[]) ?? [])

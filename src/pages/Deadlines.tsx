@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Alert, Badge, Card, Empty, PageHeader, SearchInput, Segmented, Select, Spinner, Stat, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -58,7 +59,7 @@ export default function DeadlinesPage() {
   const [team, setTeam] = useState('')
   const [q, setQ] = useState('')
   useEffect(() => {
-    supabase.rpc('deadlines_list').then(({ data, error }) => { if (error) setErr(tErr(error)); setRows((data as DeadlineRow[]) ?? []) })
+    read(supabase.rpc('deadlines_list')).then(({ data, error }) => { if (error) setErr(tErr(error)); setRows((data as DeadlineRow[]) ?? []) })
   }, [])
   const teams = useMemo(() => [...new Set((rows ?? []).map(r => r.team_name).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'he')), [rows])
   const base = useMemo(() => {

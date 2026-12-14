@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ListChecks } from 'lucide-react'
 import { supabase, type Department, type Team } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth, isAdmin } from '../lib/auth'
 import { Badge, Card, PageHeader, ScrollX, Spinner, Stat, Td, Th, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -15,15 +16,15 @@ export default function Overview() {
   const { profile, season, can } = useAuth()
   const seesReview = can('review')
   const [review, setReview] = useState<ReviewCounts | null>(null)
-  useEffect(() => { if (seesReview) supabase.rpc('review_counts').then(({ data }) => setReview((data as ReviewCounts) ?? null)) }, [seesReview])
+  useEffect(() => { if (seesReview) read(supabase.rpc('review_counts')).then(({ data }) => setReview((data as ReviewCounts) ?? null)) }, [seesReview])
   const [teams, setTeams] = useState<Team[] | null>(null)
   const [deps, setDeps] = useState<Department[]>([])
   const [users, setUsers] = useState<number | null>(null)
   useEffect(() => {
     Promise.all([
-      supabase.from('teams').select('*').eq('is_active', true).order('sort'),
-      supabase.from('departments').select('*').order('sort'),
-      isAdmin(profile) ? supabase.from('profiles').select('id', { count: 'exact', head: true }) : Promise.resolve({ count: null }),
+      read(supabase.from('teams').select('*').eq('is_active', true).order('sort')),
+      read(supabase.from('departments').select('*').order('sort')),
+      isAdmin(profile) ? read(supabase.from('profiles').select('id', { count: 'exact', head: true })) : Promise.resolve({ count: null }),
     ]).then(([tm, dp, us]) => { setTeams((tm.data as Team[]) ?? []); setDeps((dp.data as Department[]) ?? []); setUsers(us.count ?? null) })
   }, [profile])
   if (!teams) return <Spinner />

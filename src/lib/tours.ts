@@ -2,13 +2,20 @@ import type { TourMap } from './tour'
 
 /** Which tour belongs to the screen at this address. */
 export function tourKey(path: string): string | null {
-  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities', '/review': 'review', '/deadlines': 'deadlines', '/transfers': 'transfers', '/notifications': 'notifications', '/assistant': 'assistant' }
+  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities', '/review': 'review', '/deadlines': 'deadlines', '/transfers': 'transfers', '/notifications': 'notifications', '/assistant': 'assistant', '/reports': 'reports' }
   if (path === '/contracts/drafts') return 'contract-drafts'
   if (path.startsWith('/contracts/drafts/')) return 'contract-draft'
   return map[path] ?? (path.startsWith('/players/') ? 'player' : path.startsWith('/contracts/') ? 'contract' : null)
 }
 
 export const TOURS: TourMap = {
+  reports: [
+    { target: 'page-header', title: 'tour.rep.1.t', body: 'tour.rep.1.b' },
+    { target: 'rep-list', title: 'tour.rep.2.t', body: 'tour.rep.2.b' },
+    { target: 'rep-filters', title: 'tour.rep.3.t', body: 'tour.rep.3.b' },
+    { target: 'rep-export', title: 'tour.rep.4.t', body: 'tour.rep.4.b' },
+    { target: 'rep-preview', title: 'tour.rep.5.t', body: 'tour.rep.5.b' },
+  ],
   assistant: [
     { target: 'page-header', title: 'tour.ai.1.t', body: 'tour.ai.1.b' },
     { target: 'ai-threads', title: 'tour.ai.2.t', body: 'tour.ai.2.b' },
@@ -54,6 +61,7 @@ export const TOURS: TourMap = {
   sync: [
     { target: 'sync-state', title: 'tour.sync.1.t', body: 'tour.sync.1.b' },
     { target: 'page-actions', title: 'tour.sync.2.t', body: 'tour.sync.2.b' },
+    { target: 'sync-auto', title: 'tour.sync.auto.t', body: 'tour.sync.auto.b' },
     { target: 'sync-check', title: 'tour.sync.3.t', body: 'tour.sync.3.b' },
     { target: 'sync-read', title: 'tour.sync.4.t', body: 'tour.sync.4.b' },
     { target: 'sync-runs', title: 'tour.sync.5.t', body: 'tour.sync.5.b' },

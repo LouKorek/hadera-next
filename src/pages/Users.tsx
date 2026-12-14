@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Copy, Link2, Plus } from 'lucide-react'
 import { supabase, PROFILE_COLS, ROLES, USERNAME_RE, type Profile, type Role, type Status } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, ScrollX, Select, Spinner, Td, Th } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -84,7 +85,7 @@ export default function UsersPage() {
   const [invite, setInvite] = useState<{ name: string; token: string } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const load = useCallback(async () => {
-    const { data } = await supabase.from('profiles').select(PROFILE_COLS).order('created_at')
+    const { data } = await read(supabase.from('profiles').select(PROFILE_COLS).order('created_at'))
     setRows((data as unknown as Profile[]) ?? [])
   }, [])
   useEffect(() => { load() }, [load])

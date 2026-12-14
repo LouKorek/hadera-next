@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeftRight } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Alert, Badge, Card, Empty, PageHeader, SearchInput, Spinner, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -58,7 +59,7 @@ export default function TransfersPage() {
   const [err, setErr] = useState<string | null>(null)
   const [q, setQ] = useState('')
   useEffect(() => {
-    supabase.rpc('clauses_list').then(({ data, error }) => { if (error) setErr(tErr(error)); setRows(((data as ClauseRow[]) ?? []).filter(k => groupOf(k))) })
+    read(supabase.rpc('clauses_list')).then(({ data, error }) => { if (error) setErr(tErr(error)); setRows(((data as ClauseRow[]) ?? []).filter(k => groupOf(k))) })
   }, [])
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)

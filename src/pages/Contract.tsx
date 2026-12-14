@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ChevronRight, FilePen, FileText, FileX2, Pencil } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
+import { mutate } from '../lib/outbox'
 import { useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, DateInput, Empty, Field, Input, Modal, PageHeader, ScrollX, Select, Spinner, Td, Textarea, Th, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -72,17 +74,18 @@ function EditForm({ c, terms, onClose, onSaved }: { c: ContractRow; terms: strin
 }
 
 /** A person's word on a clause: open, used, expired or not relevant, with a note. */
-function ClauseStatusWindow({ k, name, onClose, onSaved }: { k: ClauseRow; name: string; onClose: () => void; onSaved: () => void }) {
+function ClauseStatusWindow({ k, name, onClose, onSaved }: { k: ClauseRow; name: string; onClose: () => void; onSaved: (queued: boolean) => void }) {
   const [status, setStatus] = useState<ClauseStatus>(k.status)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   async function save() {
     setErr(null); setBusy(true)
-    const { error } = await supabase.rpc('clause_set_status', { p_id: k.id, p_status: status, p_note: note.trim() || null })
+    const r = await mutate('clause_set_status', { p_id: k.id, p_status: status, p_note: note.trim() || null },
+      t('outbox.l.clause_set_status', { kind: t(`clause.k.${k.kind}` as Key), player: name, status: t(`clause.st.${status}` as Key) }))
     setBusy(false)
-    if (error) return setErr(tErr(error))
-    onSaved()
+    if (r.error) return setErr(tErr(r.error))
+    onSaved(r.queued)
   }
   return (
     <Modal open onClose={onClose} title={t('clause.m.title', { kind: t(`clause.k.${k.kind}` as Key) })}
@@ -116,22 +119,23 @@ export default function ContractPage() {
   const [pay, setPay] = useState<PayRow | null>(null)
   const [clauses, setClauses] = useState<ClauseRow[]>([])
   const [setting, setSetting] = useState<ClauseRow | null>(null)
+  const [queued, setQueued] = useState(false)
   const seesPay = can('payments')
   const load = useCallback(async () => {
     if (!id || !season) return
     const [list, row, cl, lg, pt, kc] = await Promise.all([
-      supabase.rpc('contracts_list', { p_season: season.id }),
-      supabase.from('contracts').select('terms_text').eq('id', id).maybeSingle(),
-      supabase.from('contract_claims').select('id, field, source, origin, value').eq('contract_id', id).order('field'),
-      supabase.from('change_log').select('id, field, old_value, new_value, source, at').eq('contract_id', id).order('at', { ascending: false }).limit(100),
-      seesPay ? supabase.rpc('payments_table', { p_season: season.id }) : Promise.resolve({ data: [] }),
-      supabase.rpc('clauses_list', { p_contract: id }),
+      read(supabase.rpc('contracts_list', { p_season: season.id })),
+      read(supabase.from('contracts').select('terms_text').eq('id', id).maybeSingle()),
+      read(supabase.from('contract_claims').select('id, field, source, origin, value').eq('contract_id', id).order('field')),
+      read(supabase.from('change_log').select('id, field, old_value, new_value, source, at').eq('contract_id', id).order('at', { ascending: false }).limit(100)),
+      seesPay ? read(supabase.rpc('payments_table', { p_season: season.id })) : Promise.resolve({ data: [] }),
+      read(supabase.rpc('clauses_list', { p_contract: id })),
     ])
     if (kc.error) setErr(tErr(kc.error))
     setClauses((kc.data as ClauseRow[]) ?? [])
     const me = ((list.data as ContractRow[]) ?? []).find(x => x.id === id) ?? null
     setTerms((row.data as { terms_text: string | null } | null)?.terms_text ?? ''); setClaims((cl.data as Claim[]) ?? []); setLog((lg.data as Change[]) ?? [])
-    if (me) { const f = await supabase.from('files').select(FILE_COLS).eq('player_id', me.player_id).eq('kind', 'contract').is('removed_at', null).order('path'); setFiles((f.data as FileRow[]) ?? []) }
+    if (me) { const f = await read(supabase.from('files').select(FILE_COLS).eq('player_id', me.player_id).eq('kind', 'contract').is('removed_at', null).order('path')); setFiles((f.data as FileRow[]) ?? []) }
     setPay(me ? ((pt.data as PayRow[]) ?? []).find(x => x.player_id === me.player_id) ?? null : null)
     setC(me)
   }, [id, season, seesPay])
@@ -154,6 +158,7 @@ export default function ContractPage() {
       <PageHeader title={c.full_name} description={<span className="flex flex-wrap items-center gap-2">{c.team_name && <span>{c.team_name}</span>}<Badge tone={STATE_TONE[c.state]}>{t(`contracts.st.${c.state}`)}</Badge>{c.origin === 'document' && <Badge>{t('contracts.fromFiles')}</Badge>}{c.disagreements > 0 && <Badge tone="warn">{t('contracts.disagree')}</Badge>}</span>}
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{can('contracts', 2) && <><Button onClick={() => navigate(`/contracts/drafts/new?player=${c.player_id}`)}><FilePen size={15} />{t('cdr.forPlayer')}</Button><Button variant="primary" onClick={() => setEdit(true)}><Pencil size={15} />{t('contract.edit')}</Button></>}</>} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
+      {queued && <div className="mb-3"><Alert tone="info">{t('outbox.queuedNote')}</Alert></div>}
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="p-5">
           <h2 className="mb-1 text-lg font-bold">{t('contract.main')}</h2>
@@ -278,7 +283,7 @@ export default function ContractPage() {
           </ul>
         )}
       </Card>
-      {setting && <ClauseStatusWindow k={setting} name={c.full_name} onClose={() => setSetting(null)} onSaved={() => { setSetting(null); load() }} />}
+      {setting && <ClauseStatusWindow k={setting} name={c.full_name} onClose={() => setSetting(null)} onSaved={q => { setSetting(null); setQueued(q); if (!q) load() }} />}
       {edit && <EditForm c={c} terms={terms} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); load() }} />}
     </div>
   )

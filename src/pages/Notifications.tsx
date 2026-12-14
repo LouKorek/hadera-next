@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Bell, BellRing, CheckCheck, Smartphone } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { read } from '../lib/data'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, PageHeader, Segmented, Select, Spinner, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
@@ -24,7 +25,7 @@ function ListTab() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const fetchPage = useCallback(async (before: string | null) => {
-    const { data, error } = await supabase.rpc('notifications_list', { p_limit: PAGE, p_before: before, p_group: grp || null, p_unread: only === 'unread' })
+    const { data, error } = await read(supabase.rpc('notifications_list', { p_limit: PAGE, p_before: before, p_group: grp || null, p_unread: only === 'unread' }))
     if (error) { setErr(tErr(error)); return [] }
     setErr(null)
     const list = (data as NotifRow[]) ?? []
@@ -179,7 +180,7 @@ function PushCard() {
 function PrefsTab() {
   const [rows, setRows] = useState<PrefRow[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const load = useCallback(() => supabase.rpc('notification_prefs_get').then(({ data, error }) => { setErr(error ? tErr(error) : null); setRows((data as PrefRow[]) ?? []) }), [])
+  const load = useCallback(() => read(supabase.rpc('notification_prefs_get')).then(({ data, error }) => { setErr(error ? tErr(error) : null); setRows((data as PrefRow[]) ?? []) }), [])
   useEffect(() => { load() }, [load])
   const set = async (type: NotifType, ch: Channel, on: boolean | null) => {
     const { error } = await supabase.rpc('notification_pref_set', { p_type: type, p_channel: ch, p_on: on })
@@ -204,7 +205,7 @@ function PrefsTab() {
 function DefaultsTab() {
   const [rows, setRows] = useState<DefaultRow[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const load = useCallback(() => supabase.rpc('notification_defaults_get').then(({ data, error }) => { setErr(error ? tErr(error) : null); setRows((data as DefaultRow[]) ?? []) }), [])
+  const load = useCallback(() => read(supabase.rpc('notification_defaults_get')).then(({ data, error }) => { setErr(error ? tErr(error) : null); setRows((data as DefaultRow[]) ?? []) }), [])
   useEffect(() => { load() }, [load])
   const set = async (type: NotifType, ch: Channel, on: boolean | null) => {
     const { error } = await supabase.rpc('notification_defaults_set', { p_type: type, p_channel: ch, p_on: on })

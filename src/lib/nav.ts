@@ -20,7 +20,7 @@ export interface NavItem {
 export interface NavGroup { label?: Key; items: NavItem[] }
 
 /** The stage of the build that is live. A screen of a later stage shows "בבנייה". */
-export const BUILD_STAGE = 8
+export const BUILD_STAGE = 9
 
 export const NAV: NavGroup[] = [
   { items: [
