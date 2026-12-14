@@ -72,6 +72,21 @@ function stylesXml(): string {
 const str = (ref: string, s: string, style: number) => `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xmlText(s)}</t></is></c>`
 const num = (ref: string, n: number, style: number) => `<c r="${ref}" s="${style}"><v>${n}</v></c>`
 const blank = (ref: string, style: number) => `<c r="${ref}" s="${style}"/>`
+/** How many pages tall to fit a sheet to, or 0 to let it run as long as it is. The sheet's width is always fitted to
+ *  the page. When that leaves only a sliver on the last page (the totals alone, a line or two), one page fewer is asked
+ *  for: Excel then draws the whole sheet a little smaller (never under about seven eighths) and the totals stay with
+ *  their rows. Worked out from the heights and widths written here: a character of the table's type is 6 points wide,
+ *  and an A4 page inside these margins is 784 × 512 points lying down, 538 × 759 standing. */
+function pagesTall(heights: number[], headAt: number, widths: number[], wide: boolean): number {
+  const scale = Math.min(1, (wide ? 784 : 538) / (widths.reduce((a, x) => a + x, 0) * 6))
+  const room = (wide ? 512 : 759) / scale
+  let pages = 1, y = 0
+  heights.forEach((h, i) => {
+    if (y + h > room) { pages++; y = i > headAt ? heights[headAt] : 0 }   // the header row repeats on every page
+    y += h
+  })
+  return pages > 1 && (y - heights[headAt]) / room <= 0.15 ? pages - 1 : 0
+}
 /** one line across the whole width: the text in the first cell, the look on all of them, and the merge */
 function across(n: number, width: number, text: string, style: number, height: number, merges: string[]): string {
   const cells = [str(`A${n}`, text, style)]
@@ -148,26 +163,28 @@ function sheetXml(m: Model, sec: Section, first: boolean): Built {
   const kinds = sec.cols.map((c, i) => valueOf(c.type, sec.rows.map(r => r.cells[i]), aligns[i] === 'mid'))
   const widths = sec.cols.map((c, i) => widthOf(c, kinds[i], sec.rows.map(r => r.cells[i])))
   const chars = widths.reduce((a, x) => a + x, 0) || 60
+  const heights: number[] = []   // every row's height, in order: what the page set-up is worked out from
+  const tall = (x: number) => { heights.push(x); return x }
   let n = 1
-  rows.push(across(n++, w, h.club, S.band, H.band, merges))
-  rows.push(across(n++, w, sec.title ? `${h.title} · ${sec.title}` : h.title, S.title, H.title, merges))
-  rows.push(across(n++, w, `${t('rep.h.filters')}: ${filterWords(h)}`, S.meta, H.meta, merges))
-  rows.push(across(n++, w, t('rep.h.exported', { when: whenText(h.generated_at), by: h.by }), S.meta, H.meta, merges))
+  rows.push(across(n++, w, h.club, S.band, tall(H.band), merges))
+  rows.push(across(n++, w, sec.title ? `${h.title} · ${sec.title}` : h.title, S.title, tall(H.title), merges))
+  rows.push(across(n++, w, `${t('rep.h.filters')}: ${filterWords(h)}`, S.meta, tall(H.meta), merges))
+  rows.push(across(n++, w, t('rep.h.exported', { when: whenText(h.generated_at), by: h.by }), S.meta, tall(H.meta), merges))
   if (m.summary.length) {
     // a figure never leaves its name: the spaces inside "name: figure" do not break, so the line wraps only between two
     // of them, and what is between them is a gap and nothing else (a dot would be left alone at the end of a line)
     const line = m.summary.map(s => `${s.label}: ${s.value}`.replace(/ /g, '\u00a0')).join('        ')
-    rows.push(across(n++, w, line, S.summary, H.summary + (linesOf(line, chars / 1.08) - 1) * LEADING, merges))
+    rows.push(across(n++, w, line, S.summary, tall(H.summary + (linesOf(line, chars / 1.08) - 1) * LEADING), merges))
   }
-  rows.push(`<row r="${n++}" ht="10" customHeight="1"/>`)
+  rows.push(`<row r="${n++}" ht="${tall(10)}" customHeight="1"/>`)
   const head = n
   const headLines = sec.cols.reduce((a, c, i) => Math.max(a, linesOf(c.label, widths[i] / 1.08, 1)), 1)
-  rows.push(`<row r="${n++}" ht="${H.head + (headLines - 1) * LEADING}" customHeight="1">${sec.cols.map((c, i) => str(`${colName(i)}${head}`, c.label, aligns[i] === 'mid' ? S.head : S.headStart)).join('')}</row>`)
-  if (!sec.rows.length) rows.push(across(n++, w, sec.empty ?? t('rep.empty'), styleOf(0, 'mid'), H.team, merges))
+  rows.push(`<row r="${n++}" ht="${tall(H.head + (headLines - 1) * LEADING)}" customHeight="1">${sec.cols.map((c, i) => str(`${colName(i)}${head}`, c.label, aligns[i] === 'mid' ? S.head : S.headStart)).join('')}</row>`)
+  if (!sec.rows.length) rows.push(across(n++, w, sec.empty ?? t('rep.empty'), styleOf(0, 'mid'), tall(H.team), merges))
   let plain = 0
   for (const r of sec.rows) {
     const look: 0 | 1 | 2 | 3 = r.total === 'all' ? 3 : r.total === 'team' ? 2 : (plain++ % 2 ? 1 : 0)
-    rows.push(`<row r="${n}" ht="${rowHeight(r, kinds, widths)}" customHeight="1">${r.cells.map((c, i) => cellXml(`${colName(i)}${n}`, c, kinds[i], look)).join('')}</row>`); n++
+    rows.push(`<row r="${n}" ht="${tall(rowHeight(r, kinds, widths))}" customHeight="1">${r.cells.map((c, i) => cellXml(`${colName(i)}${n}`, c, kinds[i], look)).join('')}</row>`); n++
   }
   const cols = widths.map((x, i) => `<col min="${i + 1}" max="${i + 1}" width="${x}" customWidth="1"/>`).join('')
   const pane = `<pane ySplit="${head}" topLeftCell="A${head + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${head + 1}" sqref="A${head + 1}"/>`
@@ -178,7 +195,7 @@ function sheetXml(m: Model, sec: Section, first: boolean): Built {
     + `<sheetFormatPr defaultRowHeight="22" customHeight="1"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>`
     + (merges.length ? `<mergeCells count="${merges.length}">${merges.map(x => `<mergeCell ref="${x}"/>`).join('')}</mergeCells>` : '')
     + '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.65" header="0.3" footer="0.3"/>'
-    + `<pageSetup paperSize="9" orientation="${m.wide ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>`
+    + `<pageSetup paperSize="9" orientation="${m.wide ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="${pagesTall(heights, head - 1, widths, m.wide)}"/>`
     + `<headerFooter><oddFooter>${foot}</oddFooter></headerFooter></worksheet>`
   return { xml, titles: head }
 }

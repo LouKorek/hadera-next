@@ -43,6 +43,7 @@ th{background:#1B1B1F;color:#fff;font-weight:700;text-align:start;padding:7px 6p
 tbody tr:nth-child(even) td{background:#FAF8F5}
 td{padding:5px 6px;border-block-end:1px solid #e3e0da;vertical-align:middle;text-align:start}
 tr{break-inside:avoid}
+tbody tr.team,tbody tr.all{break-before:avoid}
 td.c,th.c{text-align:center}
 td.n{white-space:nowrap;unicode-bidi:plaintext;font-variant-numeric:tabular-nums}
 tbody tr.team td{font-weight:700;background:#F3F0EA}
