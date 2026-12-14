@@ -5,7 +5,8 @@ import { supabase } from '../lib/supabase'
 import { read } from '../lib/data'
 import { mutate } from '../lib/outbox'
 import { useAuth } from '../lib/auth'
-import { Alert, Badge, Button, Card, DateInput, Empty, Field, Input, Modal, PageHeader, ScrollX, Select, Spinner, Td, Textarea, Th, cx } from '../components/ui'
+import { Alert, Badge, Button, Card, DateInput, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Td, Textarea, Th, cx } from '../components/ui'
+import { TableFrame } from '../components/frame'
 import { HelpButton } from '../layouts/AppShell'
 import { fieldName, nis, showField, STATE_TONE, yesNo, type ContractRow } from '../lib/contracts'
 import { FILE_COLS, fileSize, type FileRow } from '../lib/load'
@@ -155,7 +156,7 @@ export default function ContractPage() {
   return (
     <div>
       {back}
-      <PageHeader title={c.full_name} description={<span className="flex flex-wrap items-center gap-2">{c.team_name && <span>{c.team_name}</span>}<Badge tone={STATE_TONE[c.state]}>{t(`contracts.st.${c.state}`)}</Badge>{c.origin === 'document' && <Badge>{t('contracts.fromFiles')}</Badge>}{c.disagreements > 0 && <Badge tone="warn">{t('contracts.disagree')}</Badge>}</span>}
+      <PageHeader title={c.full_name} pinDescription description={<span className="flex flex-wrap items-center gap-2">{c.team_name && <span>{c.team_name}</span>}<Badge tone={STATE_TONE[c.state]}>{t(`contracts.st.${c.state}`)}</Badge>{c.origin === 'document' && <Badge>{t('contracts.fromFiles')}</Badge>}{c.disagreements > 0 && <Badge tone="warn">{t('contracts.disagree')}</Badge>}</span>}
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{can('contracts', 2) && <><Button onClick={() => navigate(`/contracts/drafts/new?player=${c.player_id}`)}><FilePen size={15} />{t('cdr.forPlayer')}</Button><Button variant="primary" onClick={() => setEdit(true)}><Pencil size={15} />{t('contract.edit')}</Button></>}</>} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       {queued && <div className="mb-3"><Alert tone="info">{t('outbox.queuedNote')}</Alert></div>}
@@ -251,7 +252,7 @@ export default function ContractPage() {
         <h2 className="text-lg font-bold">{t('contract.sources')}</h2>
         <p className="mb-3 mt-1 max-w-3xl text-sm text-muted">{t('contract.sourcesHint')}</p>
         {claims.length === 0 ? <p className="text-muted">–</p> : (
-          <ScrollX className="rounded-lg border border-line">
+          <TableFrame label={t('frame.table', { name: t('contract.sources') })} className="rounded-lg border border-line">
             <table className="w-full min-w-[640px] text-[14.5px]">
               <thead className="bg-paper/70"><tr><Th>{t('contract.field')}</Th><Th>{t('contract.source')}</Th><Th>{t('contract.where')}</Th><Th>{t('contract.value')}</Th></tr></thead>
               <tbody>
@@ -265,7 +266,7 @@ export default function ContractPage() {
                 ))}
               </tbody>
             </table>
-          </ScrollX>
+          </TableFrame>
         )}
       </Card>
       <Card className="mt-5 p-5">

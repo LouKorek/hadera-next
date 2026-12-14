@@ -5,6 +5,7 @@ import { CloudOff, History, RefreshCw, Send } from 'lucide-react'
 import { useStale } from '../lib/data'
 import { cancelItem, dismissItem, flush, useOutbox, type OutItem } from '../lib/outbox'
 import { Badge, Button, Modal, cx } from './ui'
+import { stickVar } from './frame'
 import { dateTime as whenText, hasKey, t, type Key } from '../i18n'
 
 export function useOnline(): boolean {
@@ -37,7 +38,7 @@ function Item({ it }: { it: OutItem }) {
   )
 }
 
-/** The bar at the top of every screen; empty when the network is there, nothing is kept on the screen and nothing waits. */
+/** The bar at the top of every screen (from a tablet up it stays in view above the screen's title); empty when the network is there, nothing is kept on the screen and nothing waits. */
 export function OfflineBar({ onRefresh }: { onRefresh: () => void }) {
   const online = useOnline()
   const stale = useStale()
@@ -47,7 +48,7 @@ export function OfflineBar({ onRefresh }: { onRefresh: () => void }) {
   const failed = items.filter(i => i.state === 'failed').length
   if (online && stale.since === null && items.length === 0) return null
   return (
-    <div className="mb-4 space-y-2" data-tour="offline-bar">
+    <div ref={stickVar('--offline-h')} className="offline-bar mb-4 space-y-2" data-tour="offline-bar">
       {!online && (
         <div role="status" className="flex items-start gap-2.5 rounded-lg border border-warn/40 bg-warn-soft px-3.5 py-2.5 text-[15px] text-text">
           <CloudOff size={18} className="mt-0.5 shrink-0 text-warn" /><span>{t('offline.banner')}</span>

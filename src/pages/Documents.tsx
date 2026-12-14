@@ -8,6 +8,7 @@ import { FileReading, ReadingPanel } from '../components/Reading'
 import type { QueueRow, RunState } from '../lib/review'
 import { Alert, Badge, Button, Card, Empty, PageHeader, SearchInput, Spinner, Stat } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
+import { PageTools } from '../components/frame'
 import { FILE_COLS, fileSize, type FileRow } from '../lib/load'
 import { date, t, tErr } from '../i18n'
 
@@ -59,7 +60,7 @@ export default function DocumentsPage() {
   if (!rows) return <Spinner />
   return (
     <div>
-      <PageHeader eyebrow={t('nav.group.contracts')} title={t('docs.title')} description={t('docs.desc')}
+      <PageHeader eyebrow={t('nav.group.contracts')} title={t('docs.title')} description={t('docs.desc')} filters={[q.trim() && <bdi>{q.trim()}</bdi>]}
         actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
       {rows.length === 0 ? <Card><Empty icon={<FolderLock size={20} />} title={t('docs.empty')}>{t('docs.emptyHint')}</Empty></Card> : (
         <>
@@ -69,7 +70,7 @@ export default function DocumentsPage() {
             <Stat label={t('files.unlinked')} value={<span className="num">{rows.filter(r => !r.player_id).length}</span>} />
           </div>
           {run && <ReadingPanel state={run} admin={admin} onChanged={loadReading} />}
-          <SearchInput value={q} onChange={setQ} placeholder={t('docs.search')} className="mb-3 sm:w-80" />
+          <PageTools className="mb-3"><SearchInput value={q} onChange={setQ} placeholder={t('docs.search')} className="sm:w-80" /></PageTools>
           {err && <div className="mb-3"><Alert>{err}</Alert></div>}
           {groups.length === 0 ? <Card><Empty icon={<FolderLock size={20} />} title={t('files.noMatch')} /></Card> : (
             <div data-tour="doc-files" className="grid gap-3 lg:grid-cols-2">

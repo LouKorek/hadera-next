@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { X, Loader2 } from 'lucide-react'
 import { t } from '../i18n'
+import { FilterSummary, stickVar } from './frame'
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 export { cx }
@@ -101,16 +102,30 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return <span className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', t[tone])}>{children}</span>
 }
 
-export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode }) {
+/**
+ * The top of a screen. The title row (the eyebrow, the title and the screen's actions) stays in view while the screen
+ * scrolls; the description under it scrolls away. On a phone the frozen part is one compact row: the eyebrow scrolls
+ * away with the description, and when the list is filtered (`filters`) one line says by what. A detail screen whose
+ * description says who or which it is keeps it frozen too (`pinDescription`).
+ */
+export function PageHeader({ eyebrow, title, description, actions, pinDescription, filters }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; pinDescription?: boolean; filters?: ReactNode[] }) {
+  const loose = description && !pinDescription
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div data-tour="page-header">
-        {eyebrow && <div className="label-caps mb-1 text-brand-dark">{eyebrow}</div>}
-        <h1 className="text-3xl font-extrabold leading-tight text-text sm:text-[32px]">{title}</h1>
-        {description && <p className="mt-2 max-w-2xl text-[15px] text-muted">{description}</p>}
+    <>
+      {eyebrow && <div className="label-caps mb-1 text-brand-dark sm:hidden">{eyebrow}</div>}
+      <div ref={stickVar('--head-h')} data-page-head className={cx('page-head', !loose && 'mb-4')}>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div data-tour="page-header" className="min-w-0">
+            {eyebrow && <div className="label-caps mb-1 text-brand-dark max-sm:hidden">{eyebrow}</div>}
+            <h1 title={title} className="text-[26px] font-extrabold leading-tight text-text sm:text-[32px]">{title}</h1>
+            {pinDescription && description && <div className="page-identity mt-1 text-[15px] text-muted">{description}</div>}
+          </div>
+          {actions && <div data-tour="page-actions" className="page-actions scroll-thin flex max-w-full gap-2 max-sm:overflow-x-auto sm:flex-wrap">{actions}</div>}
+        </div>
+        {filters && <FilterSummary items={filters.filter(Boolean)} />}
       </div>
-      {actions && <div data-tour="page-actions" className="flex flex-wrap gap-2">{actions}</div>}
-    </div>
+      {loose && <div className="page-desc mb-6 max-w-2xl text-[15px] text-muted">{description}</div>}
+    </>
   )
 }
 

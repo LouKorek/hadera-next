@@ -566,6 +566,89 @@ async def answer(route):
     one = 'vnd.pgrst.object' in (req.headers.get('accept') or '')
     return await route.fulfill(status=200, content_type='application/json', headers={'content-range': f'0-{max(len(rows) - 1, 0)}/{len(rows)}'}, body=json.dumps((rows[0] if rows else None) if one else rows))
 
+# ── what stays in view: a long season (40+ players in the pay table) and the checks after scrolling ──────────────
+# Every player of the squad gets a pay line (the plans above, in turn), so the payments screen really scrolls.
+for _n, _r in enumerate([r for r in SQUAD if r['player_id'] not in {p['player_id'] for p in PAY}]):
+    _monthly, _paid = PLANS[_n % len(PLANS)]
+    _months = []
+    for _i, _mo in enumerate(PAY_MONTHS):
+        _x = _paid.get(_i, {})
+        _rows = [{'id': uid(40000 + _n * 100 + _i * 10 + k), 'amount': a, 'paid_on': f'{_mo[:8]}2{k}', 'note': _x.get('note')} for k, a in enumerate(_x.get('rows', []))]
+        _manual = sum(e['amount'] for e in _rows) if _rows else None
+        _sh = _x.get('sheet')
+        if _monthly is None and _manual is None and _sh is None: continue
+        _months.append({'month': _mo, 'due': _monthly, 'due_on': due_on(_mo) if _monthly else None, 'paid': _manual if _manual is not None else _sh, 'sheet': _sh, 'manual': _manual, 'rows': _rows})
+    PAY.append({'player_id': _r['player_id'], 'full_name': _r['full_name'], 'last_name': _r['full_name'].split(' ', 1)[1], 'team_name': _r['team_name'], 'contract_id': None,
+                'monthly_agorot': _monthly, 'pay_months': 10 if _monthly else None, 'season_due_agorot': sum(m['due'] or 0 for m in _months),
+                'due_to_date_agorot': sum(m['due'] or 0 for m in _months if m['due_on'] and m['due_on'] <= TODAY), 'paid_agorot': sum(m['paid'] or 0 for m in _months), 'months': _months})
+
+# The screens taken a second time after scrolling (phone and desktop): the page to its end, the widest table frame to
+# its middle and to its far end sideways; then a picture of the window (<screen>-<size>-scrolled.png) and the checks.
+# totals: the table must keep a totals row in view (where the screen has a table at that size).
+SCROLLED = {'payments': {'totals': True}, 'liabilities': {'totals': True}, 'reports-liabilities': {'totals': True}, 'reports-schedule': {'totals': True},
+            'reports-paid': {'totals': True}, 'players': {}, 'contracts': {}, 'users': {}, 'files': {}, 'contract-drafts': {}, 'sync': {}, 'ai-usage': {},
+            'review': {}, 'review-select': {}, 'deadlines': {}, 'transfers': {}, 'notifications': {}, 'documents': {}, 'overview': {}, 'squads': {}, 'settings': {},
+            'player': {}, 'contract': {}, 'contract-draft': {}, 'assistant': {}, 'reports': {}, 'payments-offline': {}}
+SCROLL_JS = """async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms))
+  const frames = [...document.querySelectorAll('.table-frame')].filter(f => f.getBoundingClientRect().width > 0)
+  const frame = frames.sort((a, b) => (b.scrollWidth - b.clientWidth) * 10 + (b.scrollHeight - b.clientHeight) - ((a.scrollWidth - a.clientWidth) * 10 + (a.scrollHeight - a.clientHeight)))[0] || null
+  scrollTo(0, document.documentElement.scrollHeight)
+  await wait(150)
+  if (frame) {
+    frame.scrollIntoView({ block: 'nearest' })
+    await wait(100)
+    frame.scrollTop = (frame.scrollHeight - frame.clientHeight) / 2
+    frame.scrollLeft = -(frame.scrollWidth - frame.clientWidth)
+    if (getComputedStyle(frame).direction !== 'rtl') frame.scrollLeft = frame.scrollWidth
+  }
+  await wait(350)
+  return true
+}"""
+CHECK_JS = """(o) => {
+  const H = innerHeight, W = innerWidth, bad = []
+  const seen = el => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false
+    const x = Math.min(Math.max(r.left + r.width / 2, 1), W - 2), y = Math.min(Math.max(r.top + Math.min(r.height / 2, 12), 1), H - 2)
+    const hit = document.elementFromPoint(x, y); return !!hit && (el === hit || el.contains(hit)) }
+  const inView = el => { const r = el.getBoundingClientRect(); return r.top >= -1 && r.bottom <= H + 1 }
+  const h1 = document.querySelector('h1')
+  if (!h1) bad.push('no title'); else if (!inView(h1) || !seen(h1)) bad.push('title not in view after scrolling')
+  const head = document.querySelector('[data-page-head]')
+  if (head && W < 640) { const hh = head.getBoundingClientRect().height, sum = head.querySelector('.filter-summary') ? 44 : 0
+    if (hh > H * 0.17 + sum) bad.push(`frozen header too tall on a phone (${Math.round(hh)}px of ${H})`) }
+  const frames = [...document.querySelectorAll('.table-frame')].filter(f => f.getBoundingClientRect().width > 0)
+  const frame = frames.sort((a, b) => (b.scrollWidth - b.clientWidth) * 10 + (b.scrollHeight - b.clientHeight) - ((a.scrollWidth - a.clientWidth) * 10 + (a.scrollHeight - a.clientHeight)))[0] || null
+  if (frame) {
+    const fr = frame.getBoundingClientRect()
+    if (frame.scrollWidth - frame.clientWidth > 2 && fr.bottom > H + 1) bad.push(`the table's sideways scroll is below the window (${Math.round(fr.bottom)}>${H})`)
+    // a row is in view when the point at the middle of the frame, at the row's height, is the row
+    // (a frozen row moves by its cells, so the cells are measured, not the row)
+    const rowSeen = tr => { const x = fr.left + fr.width / 2
+      const c = [...tr.children].find(c => { const r = c.getBoundingClientRect(); return r.left <= x && r.right >= x }) || tr.lastElementChild
+      if (!c) return false
+      const r = c.getBoundingClientRect(); if (r.top < -1 || r.bottom > H + 1) return false
+      const hit = document.elementFromPoint(x, r.top + Math.min(r.height / 2, 12)); return !!hit && tr.contains(hit) }
+    const thr = frame.querySelector('thead tr')
+    if (thr && !rowSeen(thr)) bad.push('table header row not in view')
+    const first = frame.querySelector('tbody tr > *:first-child')
+    if (first && frame.scrollWidth - frame.clientWidth > 2) { const r = first.getBoundingClientRect()
+      if (r.left < fr.left - 1 || r.right > fr.right + 1) bad.push('first column scrolled away sideways') }
+    const tot = frame.querySelector('tfoot tr, tbody tr[data-total="all"]')
+    if (o.totals && !tot) bad.push('no totals row in the table')
+    if (o.totals && tot && !rowSeen(tot)) bad.push('totals row not in view')
+  } else if (o.totals && W >= 640) bad.push('no table frame')
+  const ban = document.querySelector('[data-tour="offline-bar"] [role="status"]')
+  if (ban) { const r = ban.getBoundingClientRect(); if (r.bottom > 0 && r.top < H && !seen(ban)) bad.push('something covers the offline banner') }
+  return bad
+}"""
+async def scrolled(pg, name, label):
+    """The second picture of a screen, after scrolling, and what must still be in view. Returns the problems."""
+    o = SCROLLED.get(name)
+    if o is None or label not in ('phone', 'desktop'): return []
+    await pg.evaluate(SCROLL_JS)
+    await pg.screenshot(path=f'{OUT}/{name}-{label}-scrolled.png')
+    return await pg.evaluate(CHECK_JS, o)
+
 async def main():
     import os; os.makedirs(OUT, exist_ok=True)
     only = sys.argv[2].split(',') if len(sys.argv) > 2 else None
@@ -590,9 +673,10 @@ async def main():
                       const small = innerWidth < 900 ? [...document.querySelectorAll('a[href], button, select, input:not([type=hidden])')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 40 && !e.closest('table, .tap-auto, p, dd, .text-sm') }).slice(0, 4).map(e => e.tagName + ':' + (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 24) + ':' + Math.round(e.getBoundingClientRect().height)) : [];
                       return { sw: document.documentElement.scrollWidth, w, wide, small, dir: document.documentElement.dir, text: document.body.innerText.length } }""")
                     await pg.screenshot(path=f'{OUT}/{name}-{label}.png', full_page=True)
+                    stay = await scrolled(pg, name, label) if signed else []
                     if todo and todo[0] == 'offline': await ctx.set_offline(False)
-                    problems = ([f"wider than the screen ({m['sw']}>{m['w']}) {m['wide']}"] if m['sw'] > m['w'] + 1 else []) + ([f"small tap targets {m['small']}"] if m['small'] else []) + ([f'console: {errs[:2]}'] if errs else []) + (['not right to left'] if m['dir'] != 'rtl' else []) + (['empty screen'] if m['text'] < 40 else [])
-                    print(('FAIL' if problems else 'ok  '), f'{name:16}{label:12}', '; '.join(problems))
+                    problems = ([f"wider than the screen ({m['sw']}>{m['w']}) {m['wide']}"] if m['sw'] > m['w'] + 1 else []) + ([f"small tap targets {m['small']}"] if m['small'] else []) + ([f'console: {errs[:2]}'] if errs else []) + (['not right to left'] if m['dir'] != 'rtl' else []) + (['empty screen'] if m['text'] < 40 else []) + stay
+                    print(('FAIL' if problems else 'ok  '), f'{name:16}{label:12}', ('[scrolled] ' if name in SCROLLED and label in ('phone', 'desktop') else '') + '; '.join(problems))
                     if problems: bad.append(name)
                     await pg.close()
                 await ctx.close()

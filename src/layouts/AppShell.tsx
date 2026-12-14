@@ -1,6 +1,6 @@
 import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { CircleHelp, LogOut, Menu, X } from 'lucide-react'
+import { CircleHelp, CloudOff, LogOut, Menu, X } from 'lucide-react'
 import { NAV, stateOf } from '../lib/nav'
 import { useAuth, isAdmin } from '../lib/auth'
 import { cx, Spinner, useLockScroll } from '../components/ui'
@@ -12,7 +12,7 @@ import { Crest } from '../lib/brand'
 import { t } from '../i18n'
 import Bell from '../components/Bell'
 import { NotifyProvider, useNotify } from '../lib/notify'
-import { OfflineBar } from '../components/Offline'
+import { OfflineBar, useOnline } from '../components/Offline'
 import { resetStale, useStale } from '../lib/data'
 import { useOutboxRunner } from '../lib/outbox'
 
@@ -51,7 +51,9 @@ function Sidebar({ onNavigate, onClose, bell }: { onNavigate?: () => void; onClo
           <Crest size={46} className="shrink-0" />
           <div className="min-w-0">
             <div className="font-display text-[17px] font-bold leading-tight"><bdi>{t('app.name')}</bdi></div>
-            <div className="truncate text-[12.5px] text-white/60">{t('app.club')}{season && <> · {t('app.season', { s: '' })}<bdi>{season.label}</bdi></>}</div>
+            {/* the club on its line and the season on its own, never cut: the season is read whole on every width */}
+            <div className="truncate text-[12.5px] leading-snug text-white/60">{t('app.club')}</div>
+            {season && <div className="whitespace-nowrap text-[12.5px] leading-snug text-white/60">{t('app.season', { s: '' })}<bdi className="num">{season.label}</bdi></div>}
           </div>
         </div>
         {bell}
@@ -96,6 +98,13 @@ function Sidebar({ onNavigate, onClose, bell }: { onNavigate?: () => void; onClo
       </div>
     </div>
   )
+}
+
+/** On a phone the offline bar scrolls away with the screen; the bar at the top keeps saying that there is no network. */
+function OfflineMark() {
+  const online = useOnline()
+  if (online) return null
+  return <span role="img" aria-label={t('frame.offline')} title={t('frame.offline')} className="flex h-10 w-8 items-center justify-center text-warn-soft sm:hidden"><CloudOff size={18} /></span>
 }
 
 /** The "?" of every screen: plays the screen's tour again. With `tour`, the tour of one part of the screen. */
@@ -153,13 +162,14 @@ export default function AppShell() {
         {/* the menu sits at the start side: on the right when the page is right to left */}
         <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 lg:block"><Sidebar bell={<Bell />} /></aside>
 
-        <header className="sticky top-0 z-30 flex items-center justify-between bg-ink px-2 pb-1.5 pt-[max(.375rem,var(--safe-top))] text-white lg:hidden">
+        <header className="app-top sticky top-0 z-30 flex items-center justify-between bg-ink px-2 pb-1.5 pt-[max(.375rem,var(--safe-top))] text-white lg:hidden">
           <div className="flex items-center gap-1">
             <button onClick={() => setOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-white/10" aria-label={t('common.menu')}><Menu size={21} /></button>
             <Crest size={32} />
             <div className="ps-1 font-display text-[16px] font-bold"><bdi>{t('app.name')}</bdi></div>
           </div>
           <div className="flex items-center">
+            <OfflineMark />
             <Bell />
             <HelpButton className="text-white/80 hover:bg-white/10 hover:text-white" />
             <ThemeButton className="flex h-10 w-10 items-center justify-center" />
@@ -172,7 +182,7 @@ export default function AppShell() {
           </div>
         )}
 
-        <main className="mx-auto max-w-[1240px] px-4 pb-[max(2.5rem,var(--safe-bottom))] pt-5 sm:px-7 sm:pt-7 lg:ms-64 lg:max-w-none lg:px-9">
+        <main className="app-main mx-auto max-w-[1240px] px-4 pb-[max(2.5rem,var(--safe-bottom))] pt-5 sm:px-7 sm:pt-7 lg:ms-64 lg:max-w-none lg:px-9">
           <OfflineBar onRefresh={page.refresh} />
           <Suspense fallback={<Spinner />}><Fragment key={page.key}><Outlet /></Fragment></Suspense>
         </main>

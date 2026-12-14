@@ -3,7 +3,8 @@ import { TrendingUp } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
-import { Alert, Card, Empty, PageHeader, ScrollX, Spinner, Stat, Td, Th, cx } from '../components/ui'
+import { Alert, Card, Empty, PageHeader, Spinner, Stat, Td, Th, cx } from '../components/ui'
+import { TableFrame } from '../components/frame'
 import { HelpButton } from '../layouts/AppShell'
 import { MonthLabel } from '../components/PayCell'
 import { type PaySummary, type SumMonth } from '../lib/payments'
@@ -88,7 +89,7 @@ export default function LiabilitiesPage() {
             </Card>
 
             <Card data-tour="liab-table" className="self-start">
-              <ScrollX>
+              <TableFrame label={t('frame.table', { name: t('liab.byMonth') })}>
                 <table className="w-full min-w-[420px] text-[14.5px]">
                   <thead><tr className="border-b border-line-2"><Th>{t('liab.month')}</Th><Th>{t('liab.due')}</Th><Th>{t('liab.paid')}</Th><Th>{t('liab.open')}</Th></tr></thead>
                   <tbody>
@@ -103,7 +104,7 @@ export default function LiabilitiesPage() {
                   </tbody>
                   <tfoot><tr className="bg-paper font-bold"><Td>{t('liab.total')}</Td><Td><bdi className="num whitespace-nowrap">{money(st?.due ?? 0)}</bdi></Td><Td><bdi className="num whitespace-nowrap">{money(st?.paid ?? 0)}</bdi></Td><Td><bdi className="num whitespace-nowrap">{money(st?.open ?? 0)}</bdi></Td></tr></tfoot>
                 </table>
-              </ScrollX>
+              </TableFrame>
               <p className="border-t border-line px-4 py-3 text-[13px] leading-relaxed text-muted">{t('liab.openHint')}</p>
             </Card>
           </div>
@@ -113,7 +114,7 @@ export default function LiabilitiesPage() {
               <h2 className="text-lg font-bold">{t('liab.byTeam')}</h2>
               <p className="mt-1 text-sm text-muted">{t('liab.byTeamHint')}</p>
             </div>
-            <ScrollX>
+            <TableFrame label={t('frame.table', { name: t('liab.byTeam') })}>
               <table className="w-full text-[14.5px]">
                 <thead><tr className="border-y border-line-2 bg-paper/70"><Th>{t('liab.team')}</Th>{months.map(mo => <Th key={mo}><MonthLabel month={mo} /></Th>)}<Th>{t('liab.total')}</Th></tr></thead>
                 <tbody>
@@ -133,7 +134,7 @@ export default function LiabilitiesPage() {
                   </tr>
                 </tfoot>
               </table>
-            </ScrollX>
+            </TableFrame>
           </Card>
         </>
       )}

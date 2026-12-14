@@ -10,3 +10,10 @@ look at them before a screen goes up.
 A new screen: add its address to `SCREENS` and whatever it reads to `TABLES` / `RPC`.
 `shim.sql` is the other half of the bench: the parts of Supabase the migrations lean on, for the local database tests
 (`supabase/tests/local`).
+
+What stays in view: the screens in `SCROLLED` (scan.py) are taken a second time at phone and desktop size after
+scrolling: the page to its end, the widest table frame to its middle and sideways to its far end. That picture is
+`<screen>-<size>-scrolled.png` (the window only), and it fails when the title is not in view, when a phone's frozen
+header is taller than 17% of the window (plus the filter line), when the table's header row, its first column or (where
+the screen has one) its totals row left the window, when the frame's sideways scrollbar is below the window, or when
+something covers the offline banner. The pay table has a line for every player of the squad (46), so the screens scroll.

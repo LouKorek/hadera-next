@@ -986,4 +986,7 @@ export const he = {
   'read.retryOne': 'לנסות לקרוא שוב',
   'sync.sheetsUnread.one': 'קובץ Excel אחד לא נקרא (גדול מדי או פגום). הוא ייקרא שוב כשישתנה.',
   'sync.sheetsUnread.many': '{n} קובצי Excel לא נקראו (גדולים מדי או פגומים). הם ייקראו שוב כשישתנו.',
+  // what stays in view (the frozen header, filters and table frames)
+  'frame.filtered': 'מסונן:', 'frame.change': 'שינוי', 'frame.offline': 'אין חיבור לרשת',
+  'frame.table': 'טבלה: {name}. אפשר לגלול בה לכל הכיוונים',
 } as const

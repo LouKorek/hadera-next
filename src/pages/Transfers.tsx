@@ -6,6 +6,7 @@ import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Alert, Badge, Card, Empty, PageHeader, SearchInput, Spinner, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
+import { PageTools } from '../components/frame'
 import { Money, Pct, daysLeft, period } from '../components/Clause'
 import { STATUS_TONE, type ClauseRow } from '../lib/clauses'
 import { t, tErr, type Key } from '../i18n'
@@ -81,11 +82,11 @@ export default function TransfersPage() {
   if (!rows) return <Spinner />
   return (
     <div>
-      <PageHeader title={t('nav.transfers')} description={t('tr.desc')} actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
+      <PageHeader title={t('nav.transfers')} description={t('tr.desc')} filters={[q.trim() && <bdi>{q.trim()}</bdi>]} actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       {rows.length === 0 ? <Card><Empty icon={<ArrowLeftRight size={20} />} title={t('tr.empty')}>{t('tr.emptyHint')}</Empty></Card> : (
         <>
-          <div className="mb-4 flex lg:justify-end"><SearchInput value={q} onChange={setQ} placeholder={t('tr.search')} className="w-full lg:w-64" /></div>
+          <PageTools className="mb-4 flex lg:justify-end"><SearchInput value={q} onChange={setQ} placeholder={t('tr.search')} className="w-full lg:w-64" /></PageTools>
           <div data-tour="tr-groups" className="space-y-6">
             {GROUPS.map(g => {
               const list = shown.filter(k => groupOf(k) === g)

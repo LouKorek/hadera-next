@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom'
 import { CheckCircle2, CircleDashed, CloudOff, FileSpreadsheet, FileText, FolderSync, PlugZap, RefreshCcw, TriangleAlert, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { read } from '../lib/data'
-import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, PHONE, ScrollX, Spinner, Td, Th, cx, useMedia } from '../components/ui'
+import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, PHONE, Spinner, Td, Th, cx, useMedia } from '../components/ui'
+import { TableFrame } from '../components/frame'
 import { HelpButton } from '../layouts/AppShell'
 import { fill } from '../lib/review'
 import { date, hasKey, num, t, tErr, type Key } from '../i18n'
@@ -246,7 +247,7 @@ function WorkbooksCard({ s, onSaved, running }: { s: Status; onSaved: () => void
                 </li>))}
             </ul>
           ) : (
-            <ScrollX className="rounded-lg border border-line">
+            <TableFrame label={t('frame.table', { name: t('sync.wb.list') })} className="rounded-lg border border-line">
               <table className="w-full min-w-[760px] text-[14.5px]">
                 <thead className="bg-paper/70"><tr><Th>{t('sync.wb.file')}</Th><Th>{t('sync.wb.state')}</Th><Th>{t('sync.wb.written')}</Th><Th>{t('sync.wb.read')}</Th><Th>{t('sync.wb.by')}</Th><Th>{t('sync.wb.pending')}</Th></tr></thead>
                 <tbody>
@@ -258,7 +259,7 @@ function WorkbooksCard({ s, onSaved, running }: { s: Status; onSaved: () => void
                     </tr>))}
                 </tbody>
               </table>
-            </ScrollX>
+            </TableFrame>
           )}
         </div>
       ) : on && <p className="mt-4 text-[15px] text-muted">{t('sync.wb.none')}</p>}
@@ -397,7 +398,7 @@ export default function SyncPage() {
               </li>) })}
           </ul>
         ) : (
-          <ScrollX className="rounded-lg border border-line">
+          <TableFrame label={t('frame.table', { name: t('sync.runs') })} className="rounded-lg border border-line">
             <table className="w-full min-w-[720px] text-[14.5px]">
               <thead className="bg-paper/70"><tr><Th>{t('sync.when')}</Th><Th>{t('sync.how')}</Th><Th>{t('sync.new')}</Th><Th>{t('sync.changed')}</Th><Th>{t('sync.removed')}</Th><Th>{t('sync.stored')}</Th><Th>{t('sync.dur')}</Th><Th>{t('sync.result')}</Th></tr></thead>
               <tbody>
@@ -411,7 +412,7 @@ export default function SyncPage() {
                   </tr>) })}
               </tbody>
             </table>
-          </ScrollX>
+          </TableFrame>
         )}
       </Card>
 

@@ -8,8 +8,9 @@ import { supabase } from '../lib/supabase'
 import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { useLatest } from '../lib/latest'
-import { Alert, Button, Card, Empty, Field, PageHeader, PHONE, ScrollX, Select, Spinner, cx, useMedia } from '../components/ui'
+import { Alert, Button, Card, Empty, Field, PageHeader, PHONE, Select, Spinner, cx, useMedia } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
+import { TableFrame } from '../components/frame'
 import { useOnline } from '../components/Offline'
 import { REPORTS, buildModel, cellText, filterWords, isNumeric, isReport, whenText, type Model, type ReportId } from '../lib/reports'
 import { monthText } from '../lib/payments'
@@ -39,14 +40,14 @@ function Preview({ model }: { model: Model }) {
         <section key={sec.name}>
           {sec.title && <h3 className="mb-2 text-[17px] font-bold">{sec.title}</h3>}
           {sec.rows.length === 0 ? <p className="rounded-lg border border-line bg-paper/50 px-3 py-3 text-muted">{sec.empty}</p> : (
-            <ScrollX className="rounded-lg border border-line">
+            <TableFrame label={t('frame.table', { name: sec.title || model.head.title })} className="rounded-lg border border-line">
               <table className="w-full text-[14px]">
                 <thead className="bg-paper/70">
                   <tr>{sec.cols.map(c => <th key={c.key} className={cx('whitespace-nowrap px-3 py-2 text-start text-[13px] font-bold text-muted', isNumeric(c.type) && 'text-end')}>{c.label}</th>)}</tr>
                 </thead>
                 <tbody>
                   {sec.rows.map((r, i) => (
-                    <tr key={i} className={cx('border-t border-line', r.total === 'team' && 'bg-paper/60 font-bold', r.total === 'all' && 'bg-paper font-extrabold')}>
+                    <tr key={i} data-total={r.total || undefined} className={cx('border-t border-line', r.total === 'team' && 'bg-paper/60 font-bold [--row-tint:color-mix(in_srgb,var(--color-paper)_60%,transparent)]', r.total === 'all' && 'bg-paper font-extrabold')}>
                       {r.cells.map((c, j) => (
                         <td key={j} className={cx('px-3 py-2 align-top', isNumeric(c.t) || c.t === 'date' || (r.total && j === 0) ? 'whitespace-nowrap' : 'min-w-[7rem]', isNumeric(c.t) && 'text-end')}>
                           {c.v == null ? <span className="text-faint">–</span> : isNumeric(c.t) || c.t === 'date' ? <bdi className="num">{cellText(c)}</bdi> : <bdi>{cellText(c)}</bdi>}
@@ -56,7 +57,7 @@ function Preview({ model }: { model: Model }) {
                   ))}
                 </tbody>
               </table>
-            </ScrollX>
+            </TableFrame>
           )}
         </section>
       ))}

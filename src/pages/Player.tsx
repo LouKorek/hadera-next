@@ -90,7 +90,7 @@ export default function PlayerPage() {
   return (
     <div>
       {back}
-      <PageHeader title={p.full_name} description={squads.map(s => teamName(s.team_id)).filter(Boolean).join(' · ') || undefined}
+      <PageHeader title={p.full_name} pinDescription description={squads.map(s => teamName(s.team_id)).filter(Boolean).join(' · ') || undefined}
         actions={<>{can('contracts', 2) && <Button onClick={() => navigate(`/contracts/drafts/new?player=${p.id}`)}><FilePen size={16} />{t('cdr.forPlayer')}</Button>}{admin && <Button onClick={() => setEditName(true)}><Pencil size={16} />{t('player.nameEdit')}</Button>}<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" /></>} />
       {admin && p.name_check && <div className="mb-5"><Alert tone="warn">{t('player.nameCheckHint')}</Alert></div>}
       {editName && <NameEditor p={p} onClose={() => setEditName(false)} onSaved={(first, last) => { setP({ ...p, first_name: first, last_name: last, full_name: `${first} ${last}`, name_check: false }); setEditName(false) }} />}

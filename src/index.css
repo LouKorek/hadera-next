@@ -140,3 +140,107 @@ select option, select optgroup { color: var(--color-text); background: var(--col
 
 /* a bar of the chart for a month whose pay is not due yet: stripes, so it reads as planned and not as owed */
 .bar-future { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-text) 45%, transparent) 0 4px, color-mix(in srgb, var(--color-text) 18%, transparent) 4px 8px); }
+
+/* ── What stays in view ───────────────────────────────────────────────────────────────────────────────────────
+   One system for every screen (components/frame.tsx measures; these rules decide):
+   - the bar at the top of a phone or a tablet (--app-top), then the offline bar from a tablet up (--offline-h), then
+     the screen's title row (.page-head, --head-h), then from a tablet up the filters of a long list (.page-tools,
+     --tools-h). Each stands under the one before it, on the paper colour, so what scrolls passes under it.
+   - a wide table lives in a .table-frame: never taller than the window under the frozen parts, so its sideways
+     scrollbar is always on the screen; inside it the header row, the first column and the totals row stay.
+   - a screen of one big table ([data-fill], from a tablet up and when the window is tall enough) fills the window:
+     only the table scrolls, so its totals row and its scrollbar are in front of you from the first moment.
+   Sticky first (no scroll handlers); logical sides only; printing puts everything back in the flow. */
+:root { --app-top: 0px; --offline-h: 0px; --head-h: 0px; --tools-h: 0px; --stick-top: calc(var(--app-top) + var(--offline-h)); }
+@media (max-width: 1023px) { :root { --app-top: calc(max(.375rem, var(--safe-top)) + 2.875rem); } }
+.app-top { height: var(--app-top); box-sizing: border-box; }
+.app-main { --page-px: 1rem; }
+@media (min-width: 640px) { .app-main { --page-px: 1.75rem; } }
+@media (min-width: 1024px) { .app-main { --page-px: 2.25rem; } }
+/* focus and anchors are never hidden under the frozen parts */
+html { scroll-padding-top: calc(var(--stick-top) + var(--head-h) + var(--tools-h) + .75rem); }
+
+.page-head, .page-tools, .offline-bar {
+  margin-inline: calc(var(--page-px, 1rem) * -1); padding-inline: var(--page-px, 1rem);
+  background-color: var(--color-paper);
+}
+.page-head { position: sticky; top: var(--stick-top); z-index: 20; margin-top: -.375rem; padding-block: .375rem; }
+@media (min-width: 640px) { .page-head { margin-top: -.5rem; padding-block: .5rem; } }
+.page-identity:empty { display: none; }
+/* a detail screen on a phone: its title and the line that says who or which stay on one line each */
+@media (max-width: 639px) {
+  .page-head:has(.page-identity) h1 { font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .page-identity { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  .page-identity > * { flex-wrap: nowrap !important; overflow: hidden; }
+  .page-identity * { white-space: nowrap; }
+}
+/* a shadow under the frozen band while it is held at its place (data-stuck, set by frame.tsx); when the filters are
+   held under the title row, the shadow is theirs and the title row keeps only a hairline */
+.page-head[data-stuck], .page-tools[data-stuck] { box-shadow: 0 1px 0 var(--color-line), 0 8px 14px -12px rgb(0 0 0 / .35); }
+body:has(.page-tools[data-stuck]) .page-head[data-stuck] { box-shadow: 0 1px 0 var(--color-line); }
+@media (min-width: 640px) {
+  .page-tools { position: sticky; top: calc(var(--stick-top) + var(--head-h)); z-index: 19; margin-top: -.375rem; padding-block: .375rem; }
+  .offline-bar { position: sticky; top: var(--app-top); z-index: 21; margin-top: -.5rem; padding-block: .5rem; margin-bottom: .5rem !important; }
+}
+@media (prefers-reduced-motion: no-preference) { .page-head, .page-tools { transition: box-shadow .15s ease; } }
+
+/* the frame of a table */
+.table-frame {
+  overflow: auto; overscroll-behavior-x: contain;
+  max-height: max(15rem, calc(100dvh - var(--stick-top) - var(--head-h) - var(--tools-h) - 1.25rem));
+  scroll-padding-top: 2.75rem; scroll-padding-bottom: 3.25rem;
+}
+.table-frame:focus-visible { outline-offset: -2px; }
+/* where a scrollbar is drawn (a mouse) the edges do not fade: the fade would cover the scrollbar; shadows say it instead */
+@media (pointer: fine) { .table-frame[data-more] { -webkit-mask-image: none; mask-image: none; } }
+.table-frame > table { border-collapse: separate; border-spacing: 0; }
+.table-frame > table > tbody > tr > * { border-bottom: 1px solid var(--color-line); }
+.table-frame > table:not(:has(> tfoot)) > tbody > tr:last-child > * { border-bottom-width: 0; }
+.table-frame > table > tbody > tr:hover { --row-tint: color-mix(in srgb, var(--color-paper) 70%, transparent); }
+/* the header row */
+.table-frame > table > thead > tr > * {
+  position: sticky; top: 0; z-index: 2;
+  background-color: var(--color-card); box-shadow: inset 0 -1px var(--color-line-2);
+}
+.table-frame[data-more-y~="start"] > table > thead > tr > * { box-shadow: inset 0 -1px var(--color-line-2), 0 6px 8px -6px rgb(0 0 0 / .22); }
+/* a header row drawn on the paper tint keeps its tint, opaque */
+.table-frame > table > thead:is(.bg-paper\/70) > tr > *, .table-frame > table > thead > tr:is(.bg-paper\/70) > * { background-color: color-mix(in srgb, var(--color-paper) 70%, var(--color-card)); }
+/* the totals row */
+.table-frame > table > tfoot > tr > *, .table-frame > table > tbody > tr[data-total="all"] > * {
+  position: sticky; bottom: 0; z-index: 2;
+  background-color: var(--color-paper); box-shadow: inset 0 1px var(--color-line-2);
+}
+.table-frame[data-more-y~="end"] > table > tfoot > tr > *, .table-frame[data-more-y~="end"] > table > tbody > tr[data-total="all"] > * { box-shadow: inset 0 1px var(--color-line-2), 0 -6px 8px -6px rgb(0 0 0 / .22); }
+/* the first column (the name), on the start side */
+.table-frame[data-pin] > table > * > tr > :first-child {
+  position: sticky; inset-inline-start: 0; z-index: 1;
+  background-color: var(--color-card); background-image: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent));
+}
+.table-frame[data-pin] > table > thead > tr > :first-child { z-index: 3; }
+.table-frame[data-pin] > table > tfoot > tr > :first-child, .table-frame[data-pin] > table > tbody > tr[data-total="all"] > :first-child { z-index: 3; background-color: var(--color-paper); }
+/* a soft shadow on the side of the first column that the rest scrolls under (its end side) */
+html[dir="rtl"] .table-frame[data-pin][data-more~="start"] > table > * > tr > :first-child { box-shadow: -8px 0 8px -8px rgb(0 0 0 / .3); }
+html[dir="rtl"] .table-frame[data-pin][data-more~="start"] > table > thead > tr > :first-child { box-shadow: inset 0 -1px var(--color-line-2), -8px 0 8px -8px rgb(0 0 0 / .3); }
+html[dir="rtl"] .table-frame[data-pin][data-more~="start"] > table > tfoot > tr > :first-child { box-shadow: inset 0 1px var(--color-line-2), -8px 0 8px -8px rgb(0 0 0 / .3); }
+html:not([dir="rtl"]) .table-frame[data-pin][data-more~="start"] > table > * > tr > :first-child { box-shadow: 8px 0 8px -8px rgb(0 0 0 / .3); }
+html:not([dir="rtl"]) .table-frame[data-pin][data-more~="start"] > table > thead > tr > :first-child { box-shadow: inset 0 -1px var(--color-line-2), 8px 0 8px -8px rgb(0 0 0 / .3); }
+html:not([dir="rtl"]) .table-frame[data-pin][data-more~="start"] > table > tfoot > tr > :first-child { box-shadow: inset 0 1px var(--color-line-2), 8px 0 8px -8px rgb(0 0 0 / .3); }
+
+/* a screen of one big table fills the window from a tablet up: only the table scrolls */
+@media (min-width: 640px) and (min-height: 560px) {
+  .app-main:has(> [data-fill]) { height: calc(100dvh - var(--app-top)); display: flex; flex-direction: column; padding-bottom: max(1rem, var(--safe-bottom)); }
+  .app-main > * { flex-shrink: 0; }
+  .app-main > [data-fill] { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  [data-fill] > * { flex-shrink: 0; }
+  [data-fill] > [data-fill-grow] { flex: 0 1 auto; min-height: 14rem; display: flex; flex-direction: column; }
+  [data-fill-grow] > .table-frame { flex: 0 1 auto; min-height: 0; max-height: none; }
+}
+
+@media print {
+  .page-head, .page-tools, .offline-bar { position: static !important; box-shadow: none !important; margin-inline: 0 !important; padding-inline: 0 !important; }
+  .filter-summary { display: none !important; }
+  .table-frame { max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }
+  .table-frame > table > * > tr > * { position: static !important; box-shadow: none !important; }
+  .app-main:has(> [data-fill]) { height: auto !important; display: block !important; }
+  [data-fill], [data-fill-grow] { display: block !important; }
+}
