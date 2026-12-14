@@ -10,7 +10,7 @@ from urllib.parse import urlparse, parse_qs
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:4179'
-OUT = '/tmp/hn-bench'
+OUT = __import__('os').environ.get('BENCH_OUT', '/tmp/hn-bench')
 SIZES = [('small-phone', 360, 640), ('phone', 390, 844), ('tablet', 820, 1180), ('desktop', 1366, 900)]
 U, P, S = '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000b1'
 def uid(n): return f'00000000-0000-4000-8000-{n:012d}'
