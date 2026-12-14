@@ -2,13 +2,22 @@ import type { TourMap } from './tour'
 
 /** Which tour belongs to the screen at this address. */
 export function tourKey(path: string): string | null {
-  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities', '/review': 'review', '/deadlines': 'deadlines', '/transfers': 'transfers', '/notifications': 'notifications' }
+  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities', '/review': 'review', '/deadlines': 'deadlines', '/transfers': 'transfers', '/notifications': 'notifications', '/assistant': 'assistant' }
   if (path === '/contracts/drafts') return 'contract-drafts'
   if (path.startsWith('/contracts/drafts/')) return 'contract-draft'
   return map[path] ?? (path.startsWith('/players/') ? 'player' : path.startsWith('/contracts/') ? 'contract' : null)
 }
 
 export const TOURS: TourMap = {
+  assistant: [
+    { target: 'page-header', title: 'tour.ai.1.t', body: 'tour.ai.1.b' },
+    { target: 'ai-threads', title: 'tour.ai.2.t', body: 'tour.ai.2.b' },
+    { target: 'ai-readonly', title: 'tour.ai.3.t', body: 'tour.ai.3.b' },
+    { target: 'ai-suggest', title: 'tour.ai.4.t', body: 'tour.ai.4.b' },
+    { target: 'ai-input', title: 'tour.ai.5.t', body: 'tour.ai.5.b' },
+    { target: 'ai-tabs', title: 'tour.ai.6.t', body: 'tour.ai.6.b' },
+    { target: 'ai-usage-target', title: 'tour.ai.7.t', body: 'tour.ai.7.b' },
+  ],
   notifications: [
     { target: 'page-header', title: 'tour.nt.1.t', body: 'tour.nt.1.b' },
     { target: 'nt-tabs', title: 'tour.nt.2.t', body: 'tour.nt.2.b' },

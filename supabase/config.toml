@@ -12,3 +12,8 @@ verify_jwt = false
 # ticket per batch), never by a browser.
 [functions.notify-dispatch]
 verify_jwt = false
+
+# The assistant: called from the browser by a signed-in person. withSupabase({ auth: 'user' }) verifies the person's token
+# against the project's signing keys (JWKS) inside the function, so the gateway check is off (as @supabase/server asks).
+[functions.assistant]
+verify_jwt = false

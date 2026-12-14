@@ -8,7 +8,7 @@ import { fill, showNorm } from './review'
 import { byWords } from './clauses'
 
 export type NotifType = 'review.new_high' | 'review.daily' | 'contract.ending' | 'option.deadline' | 'loan.ending' | 'payment.overdue'
-  | 'document.missing' | 'mismatch.document' | 'reading.done' | 'system.error'
+  | 'document.missing' | 'mismatch.document' | 'reading.done' | 'system.error' | 'ai.budget' | 'ai.unavailable'
 export type NotifGroup = 'review' | 'contracts' | 'payments' | 'documents' | 'system'
 export type Channel = 'in_app' | 'push'
 export const GROUPS: NotifGroup[] = ['review', 'contracts', 'payments', 'documents', 'system']
@@ -67,6 +67,8 @@ export function sentence(n: NotifRow): ReactNode {
     }
     case 'reading.done': return fill('nsent.reading.done', { read: N(d.read), failed: N(d.failed) })
     case 'system.error': return d.what === 'push' ? fill('nsent.system.error.push', { n: N(d.devices) }) : t('nsent.system.error.reading')
+    case 'ai.budget': return t(Number(d.threshold) >= 100 ? 'nsent.ai.budget.100' : 'nsent.ai.budget.80')
+    case 'ai.unavailable': { const k = `nsent.ai.unavailable.${String(d.code)}`; return hasKey(k) ? t(k) : t('ntype.ai.unavailable') }
   }
 }
 

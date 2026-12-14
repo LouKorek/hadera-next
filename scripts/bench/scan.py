@@ -25,7 +25,7 @@ SQUAD = [{'player_id': uid(1000 + i), 'name_check': i % 9 == 0, 'full_name': f'{
           'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
           'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
 PROFILE = {'id': U, 'username': 'bench', 'full_name': 'משתמש בדיקה', 'phone': None, 'role': 'owner', 'status': 'active', 'lang': 'he', 'org_id': uid(1), 'project_id': P,
-           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities', 'review', 'doc-reading', 'deadlines', 'transfers', 'contract-clauses', 'notifications', 'bell'], 'invite_expires_at': None,
+           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities', 'review', 'doc-reading', 'deadlines', 'transfers', 'contract-clauses', 'notifications', 'bell', 'assistant'], 'invite_expires_at': None,
            'invite_accepted_at': '2026-12-01T10:00:00Z', 'approved_at': '2026-12-01T10:00:00Z', 'last_seen_at': '2026-12-13T09:00:00Z', 'created_at': '2026-12-01T10:00:00Z'}
 USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role=r, status=s, last_seen_at=ls, invite_accepted_at=ia)
                      for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
@@ -252,6 +252,41 @@ NPREFS = [{'type': c, 'grp': g, 'severity': sv, 'sort': i, 'in_app': ia, 'push':
 NDEFAULTS = [{'type': c, 'grp': g, 'severity': sv, 'sort': i, 'admin_only': g == 'system', 'in_app': ia, 'push': (pu if c != 'mismatch.document' else True), 'in_app_type': ia, 'push_type': pu} for i, (c, g, sv, ia, pu) in enumerate(NTYPES)]
 PUSH_DEVICES = [{'id': uid(9990), 'endpoint': 'https://fcm.googleapis.com/fcm/send/bench-1', 'label': 'Android · Chrome', 'created_at': ago(days=3), 'last_ok_at': ago(hours=1), 'failed_at': None}]
 
+# stage 8: the assistant: a conversation with a block of every kind, one with failures, and a month of AI usage
+T1, T2, T3 = uid(9601), uid(9602), uid(9603)
+THREADS = [{'id': T1, 'title': 'מה ההתחייבות שלנו לעונה לפי קבוצה?', 'created_at': ago(hours=3), 'updated_at': ago(minutes=12)},
+           {'id': T2, 'title': 'למי שולם פחות ממה שמגיע לו?', 'created_at': ago(days=1), 'updated_at': ago(days=1)},
+           {'id': T3, 'title': 'איך רושמים תשלום?', 'created_at': ago(days=4), 'updated_at': ago(days=4)}]
+P2_ = SQUAD[1]
+AI_TABLE = {'kind': 'table', 'title': 'יתרות לפי שחקן', 'columns': [{'key': 'full_name', 'label': 'שחקן', 'unit': 'text'}, {'key': 'team_name', 'label': 'קבוצה', 'unit': 'text'},
+             {'key': 'due_to_date_agorot', 'label': 'הגיע מועדו', 'unit': 'agorot'}, {'key': 'paid_agorot', 'label': 'שולם', 'unit': 'agorot'}, {'key': 'balance_agorot', 'label': 'יתרה', 'unit': 'agorot'}, {'key': 'ends_on', 'label': 'סיום חוזה', 'unit': 'date'}],
+            'rows': [[r['full_name'], r['team_name'], 600000 - i * 40000, 450000 - i * 50000, 150000 + i * 10000, f'2027-0{1 + i % 6}-28'] for i, r in enumerate(SQUAD[:9])],
+            'player_ids': [r['player_id'] for r in SQUAD[:9]], 'link_col': 0, 'cut': False}
+AI_MSGS = [
+    {'id': uid(9611), 'thread_id': T1, 'role': 'user', 'text': 'מה ההתחייבות שלנו לעונה לפי קבוצה?', 'blocks': [], 'error': None, 'cost_micro': 0, 'created_at': ago(minutes=14)},
+    {'id': uid(9612), 'thread_id': T1, 'role': 'assistant', 'error': None, 'cost_micro': 61200, 'created_at': ago(minutes=13),
+     'text': f"ההתחייבות לעונה 2026/27 היא **₪ 1,284,500**, ומתוכה כבר הגיע מועדם של ₪ 512,000.\n\n- הנוער מחזיקה את החלק הגדול ביותר.\n- הכי הרבה חייבים ל-[{P2_['full_name']}](player:{P2_['player_id']}).",
+     'blocks': [
+        {'kind': 'stat', 'title': 'העונה במבט אחד', 'items': [{'label': 'התחייבות העונה', 'value': 128450000, 'unit': 'agorot'}, {'label': 'הגיע מועדו', 'value': 51200000, 'unit': 'agorot'},
+                                                             {'label': 'שולם', 'value': 46350000, 'unit': 'agorot'}, {'label': 'שחקנים בחוזה', 'value': 38, 'unit': 'number'}]},
+        {'kind': 'bar', 'title': 'התחייבות לפי קבוצה', 'unit': 'agorot', 'items': [{'label': t['name'], 'value': v, 'player_id': None} for t, v in zip(TEAMS, [61000000, 32000000, 18500000, 11200000, 5745000])]},
+        AI_TABLE,
+        {'kind': 'rank', 'title': 'הכי הרבה חייבים להם', 'unit': 'agorot', 'items': [{'label': r['full_name'], 'value': 320000 - i * 45000, 'player_id': r['player_id']} for i, r in enumerate(SQUAD[:5])]},
+        {'kind': 'line', 'title': 'תשלומים לפי חודש', 'unit': 'agorot', 'items': [{'label': m, 'value': v, 'player_id': None} for m, v in zip(PAY_MONTHS, [11800000, 12100000, 11950000, 10400000, 2100000, 0, 0, 0, 0, 0])]},
+     ]},
+    {'id': uid(9621), 'thread_id': T2, 'role': 'user', 'text': 'למי שולם פחות ממה שמגיע לו?', 'blocks': [], 'error': None, 'cost_micro': 0, 'created_at': ago(days=1, minutes=5)},
+    {'id': uid(9622), 'thread_id': T2, 'role': 'assistant', 'text': '', 'blocks': [], 'error': 'no_credit', 'cost_micro': 0, 'created_at': ago(days=1, minutes=4)},
+    {'id': uid(9623), 'thread_id': T2, 'role': 'user', 'text': 'ננסה שוב: למי שולם פחות?', 'blocks': [], 'error': None, 'cost_micro': 0, 'created_at': ago(days=1, minutes=2)},
+    {'id': uid(9624), 'thread_id': T2, 'role': 'assistant', 'text': '', 'blocks': [], 'error': 'busy', 'cost_micro': 0, 'created_at': ago(days=1, minutes=1)},
+]
+TABLES.update({'assistant_threads': THREADS, 'assistant_messages': AI_MSGS})
+MONTH0 = datetime.date.today().replace(day=1)
+USAGE = {'month': MONTH0.isoformat(), 'target_usd': 50, 'total_micro': 41800000, 'percent': 83.6, 'calls': 214, 'questions': 57,
+         'by_kind': {'doc': 27300000, 'assistant': 14500000},
+         'by_day': [{'day': (MONTH0 + datetime.timedelta(days=d)).isoformat(), 'doc': (d % 5) * 900000, 'assistant': 300000 + (d % 3) * 250000} for d in range(min(datetime.date.today().day, 28))],
+         'by_user': [{'user_id': U, 'name': 'משתמש בדיקה', 'micro': 9100000, 'calls': 120}, {'user_id': uid(50), 'name': 'כספים לדוגמה', 'micro': 5400000, 'calls': 61}],
+         'months': [{'month': MONTH0.isoformat(), 'total_micro': 41800000}, {'month': (MONTH0 - datetime.timedelta(days=1)).replace(day=1).isoformat(), 'total_micro': 22100000}]}
+
 RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
        'payments_table': PAY, 'payment_add': uid(39999), 'payment_delete': None, 'payments_build': {'payments': 37},
        'review_list': REVIEW, 'review_counts': REVIEW_COUNTS, 'review_decide': {'id': uid(9501), 'status': 'done'}, 'review_build': {'found': 16, 'gone': 0},
@@ -261,7 +296,8 @@ RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUA
        'notifications_list': NOTIFS, 'notifications_unread': sum(1 for n in NOTIFS if not n['read_at']), 'notification_read': None, 'notifications_read_all': 5,
        'notification_prefs_get': NPREFS, 'notification_pref_set': {'type': 'review.daily', 'in_app': True, 'push': True}, 'notification_defaults_get': NDEFAULTS, 'notification_defaults_set': None,
        'push_devices': PUSH_DEVICES, 'push_public_key': 'B' + 'A' * 86, 'push_subscribe': uid(9990), 'push_unsubscribe': True, 'push_test': 1,
-       'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'}}
+       'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'},
+       'ai_usage_summary': USAGE, 'ai_budget_set': {'target_usd': 50}, 'assistant_thread_rename': None, 'assistant_thread_delete': None}
 def jwt():
     b = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
     return f"{b({'alg': 'HS256', 'typ': 'JWT'})}.{b({'sub': U, 'role': 'authenticated', 'exp': int(time.time()) + 86400 * 30})}.bench"
@@ -273,7 +309,8 @@ SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('pl
            ('review-select', '/review', 'select'), ('review-bulk', '/review', 'bulk'), ('deadlines', '/deadlines'), ('transfers', '/transfers'),
            ('notifications', '/notifications'), ('notif-prefs-off', '/notifications?tab=prefs', 'push:off'), ('notif-prefs-on', '/notifications?tab=prefs', 'push:on'),
            ('notif-prefs-blocked', '/notifications?tab=prefs', 'push:blocked'), ('notif-prefs-unsupported', '/notifications?tab=prefs', 'push:unsupported'),
-           ('notif-defaults', '/notifications?tab=defaults'), ('bell', '/', 'bell'), ('bell-review', '/review', 'bell'), ('soon-attendance', '/attendance')]
+           ('notif-defaults', '/notifications?tab=defaults'), ('bell', '/', 'bell'), ('bell-review', '/review', 'bell'), ('soon-attendance', '/attendance'),
+           ('assistant', f'/assistant?thread={T1}'), ('assistant-empty', '/assistant'), ('assistant-fail', f'/assistant?thread={T2}'), ('ai-usage', '/assistant?tab=usage')]
 async def act(pg, what):
     """What a screen does before its picture: the review list in selection mode, or its window of values taken together."""
     if what == 'select':
@@ -304,6 +341,10 @@ async def answer(route):
     u = urlparse(req.url); q = parse_qs(u.query)
     if '/auth/v1/' in u.path:
         return await route.fulfill(status=200, content_type='application/json', body=json.dumps(AUTH_USER if u.path.endswith('/user') else SESSION))
+    if '/functions/v1/' in u.path:
+        # the assistant answers with lines of JSON: a start, a step, the saved answer
+        lines = [{'t': 'start', 'thread_id': T1}, {'t': 'step', 'step': 'query'}, {'t': 'done', 'thread_id': T1, 'message': AI_MSGS[1]}]
+        return await route.fulfill(status=200, content_type='application/x-ndjson', body=''.join(json.dumps(x) + '\n' for x in lines))
     name = u.path.split('/rest/v1/')[1]
     if name.startswith('rpc/'):
         out = RPC.get(name[4:])
@@ -330,7 +371,7 @@ async def main():
         for label, w, h in SIZES:
             for signed, screens in ((True, SCREENS), (False, PUBLIC)):
                 ctx = await b.new_context(viewport={'width': w, 'height': h}, service_workers='block', locale='he-IL', has_touch=w < 900)
-                await ctx.route(re.compile(r'.*/(rest|auth)/v1/.*'), answer)
+                await ctx.route(re.compile(r'.*/(rest|auth|functions)/v1/.*'), answer)
                 if signed: await ctx.add_init_script(f"for (const k of ['sb-127-auth-token','sb-localhost-auth-token']) localStorage.setItem(k, {json.dumps(json.dumps(SESSION))})")
                 for name, path, *todo in screens:
                     if only and name not in only: continue

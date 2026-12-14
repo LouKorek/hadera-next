@@ -5,7 +5,7 @@
 // only a generic line per type.
 
 export const PUSH_TYPES = ['review.new_high', 'review.daily', 'contract.ending', 'option.deadline', 'loan.ending', 'payment.overdue',
-  'document.missing', 'mismatch.document', 'reading.done', 'system.error', 'test'] as const
+  'document.missing', 'mismatch.document', 'reading.done', 'system.error', 'ai.budget', 'ai.unavailable', 'test'] as const
 export type PushType = typeof PUSH_TYPES[number]
 
 /** A row of a batch, as notify_ticket_open gives it. */
@@ -99,6 +99,7 @@ export function defaultRoute(type: PushType): string {
     case 'contract.ending': case 'option.deadline': case 'loan.ending': return '/deadlines'
     case 'payment.overdue': return '/payments'
     case 'reading.done': case 'system.error': case 'test': return '/notifications'
+    case 'ai.budget': case 'ai.unavailable': return '/assistant'
     default: return '/review'
   }
 }
