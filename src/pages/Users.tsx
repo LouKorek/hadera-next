@@ -234,11 +234,11 @@ export default function UsersPage() {
   if (!rows) return <Spinner />
   const canOwner = profile?.role === 'owner'
   return (
-    <div data-fill>
+    <div>
       <PageHeader eyebrow={t('nav.group.system')} title={t('users.title')} description={t('users.desc')}
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" /><Button variant="primary" onClick={() => setForm('new')}><Plus size={16} />{t('users.new')}</Button></>} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
-      <Card data-tour="users-table" data-fill-grow>
+      <Card data-tour="users-table">
         {rows.length === 0 ? <Empty icon={<Plus size={20} />} title={t('users.empty')} /> : (
           <TableFrame label={t('frame.table', { name: t('users.title') })}>
             <table className="w-full min-w-[720px] text-[14.5px]">
