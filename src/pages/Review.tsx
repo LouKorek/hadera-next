@@ -7,6 +7,7 @@ import { mutate, useOutbox } from '../lib/outbox'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, SearchInput, Segmented, Select, Spinner, Stat, Textarea, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
+import { PageTools } from '../components/frame'
 import { BULK_ACCEPTS, SEV_TONE, SEVERITIES, acceptable, areaOf, docKind, fill, isWorkbook, monthFull, readError, showNorm, todayDate, wbField, wbProblems, wbValue, wbWhen, wbWho, type Area, type ReviewCounts, type ReviewItem, type ReviewKind, type ReviewStatus, type Severity, type SheetValue, KINDS } from '../lib/review'
 import { date, hasKey, money, t, tErr, type Key } from '../i18n'
 import { byWords } from '../lib/clauses'
@@ -385,6 +386,7 @@ export default function ReviewPage() {
   return (
     <div>
       <PageHeader title={t('nav.review')} description={<>{t('review.desc')} <span className="mt-1 block text-sm">{t('review.rule')}</span></>}
+        filters={[status !== 'open' && t(`review.st.${status}`), group && (group.startsWith('k:') ? t(`review.k.${group.slice(2)}` as Key) : t(`review.group.${group as Area}`)), sev && t(`review.sev.${sev}`), q.trim() && <bdi>{q.trim()}</bdi>]}
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{admin && <Button loading={building} onClick={rebuild}><RefreshCw size={15} />{t('review.rebuild')}</Button>}</>} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       {built && <div className="mb-3"><Alert tone="good">{t('review.rebuilt')}</Alert></div>}
@@ -396,7 +398,7 @@ export default function ReviewPage() {
             <Stat accent label={t('review.stat.open')} value={<span className="num">{counts?.total ?? 0}</span>} />
             {SEVERITIES.map(s => <Stat key={s} label={t(`review.sev.${s}`)} value={<span className={cx('num', s === 'high' && bySev(s) > 0 && 'text-danger')}>{bySev(s)}</span>} />)}
           </div>
-          <div data-tour="review-filters" className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center">
+          <PageTools data-tour="review-filters" className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center">
             <Segmented value={status} onChange={setStatus} options={(['open', 'done', 'dismissed'] as ReviewStatus[]).map(s => ({ value: s, label: t(`review.st.${s}`), count: base.filter(r => r.status === s).length }))} />
             <div className="grid grid-cols-2 gap-2 lg:ms-auto lg:flex">
               <Select value={group} onChange={e => setGroup(e.target.value)} className="lg:w-56" aria-label={t('review.group.all')}>
@@ -414,7 +416,7 @@ export default function ReviewPage() {
               </Select>
             </div>
             <SearchInput value={q} onChange={setQ} placeholder={t('review.search')} className="lg:w-64" />
-          </div>
+          </PageTools>
           {status === 'open' && (selecting || pickable.length > 0) && (
             <div className="mb-3 flex">
               <Button data-tour="review-select" className="max-sm:w-full" onClick={() => { setSelecting(x => !x); setSelected(new Set()) }}>{t(selecting ? 'review.bulk.stop' : 'review.bulk.select')}</Button>

@@ -6,6 +6,7 @@ import { read } from '../lib/data'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, PageHeader, Segmented, Select, Spinner, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
+import { PageTools } from '../components/frame'
 import { NotifItem } from '../components/Bell'
 import { GROUPS, useNotify, type Channel, type DefaultRow, type NotifGroup, type NotifRow, type NotifType, type PrefRow } from '../lib/notify'
 import { pushErr, pushOff, pushOn, pushState, type PushState } from '../lib/push'
@@ -47,14 +48,14 @@ function ListTab() {
 
   return (
     <>
-      <div data-tour="nt-filters" className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+      <PageTools data-tour="nt-filters" className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <Segmented value={only} onChange={setOnly} options={[{ value: 'all' as const, label: t('nt.f.all') }, { value: 'unread' as const, label: t('nt.f.unread'), count: unread }]} />
         <Select value={grp} onChange={e => setGrp(e.target.value as NotifGroup | '')} className="sm:w-52" aria-label={t('nt.group')}>
           <option value="">{t('nt.allGroups')}</option>
           {GROUPS.map(g => <option key={g} value={g}>{t(`nt.g.${g}`)}</option>)}
         </Select>
         {unread > 0 && <Button className="sm:ms-auto" onClick={() => { markAll() }}><CheckCheck size={16} />{t('nt.readAll')}</Button>}
-      </div>
+      </PageTools>
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       {!rows ? <Spinner /> : rows.length === 0 ? (
         <Card>{only === 'all' && !grp

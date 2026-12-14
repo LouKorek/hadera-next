@@ -5,8 +5,9 @@ import { supabase } from '../lib/supabase'
 import { read } from '../lib/data'
 import { mutate, useOutbox } from '../lib/outbox'
 import { isAdmin, useAuth } from '../lib/auth'
-import { Alert, Button, Card, DateInput, DeleteButton, Empty, Field, Input, Modal, PageHeader, PHONE, ScrollX, SearchInput, Segmented, Select, Spinner, Stat, Td, Th, cx, useMedia } from '../components/ui'
+import { Alert, Button, Card, DateInput, DeleteButton, Empty, Field, Input, Modal, PageHeader, PHONE, SearchInput, Segmented, Select, Spinner, Stat, Td, Th, cx, useMedia } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
+import { PageTools, TableFrame } from '../components/frame'
 import { BalanceBadge, MonthLabel, MonthStrip, PayCell, StateIcon } from '../components/PayCell'
 import { balance, cellOf, cellState, differs, monthText, seasonMonths, STATE_TONE, stateLabel, sumMonth, todayIso, TONE_CLS, type CellState, type PayMonth, type PayRow, type PaySummary } from '../lib/payments'
 import { date, money, t, tErr } from '../i18n'
@@ -170,8 +171,9 @@ export default function PaymentsPage() {
   const count = (f: Filter) => base.filter(r => fits(r, f)).length
   const M = (agorot: number | undefined | null) => (agorot == null ? '–' : money(agorot))
   return (
-    <div>
+    <div data-fill>
       <PageHeader eyebrow={season ? t('app.season', { s: season.label }) : undefined} title={t('nav.payments')} description={t('pay.desc')}
+        filters={[filter !== 'all' && t(`pay.f.${filter}`), team, q.trim() && <bdi>{q.trim()}</bdi>]}
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{admin && <Button loading={building} onClick={rebuild}><RefreshCw size={15} />{t('pay.rebuild')}</Button>}</>} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       {built != null && <div className="mb-3"><Alert tone="good"><span className="num">{built}</span> {t('pay.rebuilt')}</Alert></div>}
@@ -183,14 +185,14 @@ export default function PaymentsPage() {
             <Stat label={t('pay.stat.paid')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{M(st?.paid_agorot)}</bdi>} />
             <Stat accent={(st?.open_agorot ?? 0) > 0} label={t('pay.stat.open')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{M(st?.open_agorot)}</bdi>} sub={<><span className="num">{st ? st.owing : '–'}</span> {t('pay.players')}</>} />
           </div>
-          <div data-tour="pay-filters" className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center">
+          <PageTools data-tour="pay-filters" className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center">
             <Segmented value={filter} onChange={setFilter} options={(['all', 'owed', 'over', 'settled'] as Filter[]).map(f => ({ value: f, label: t(`pay.f.${f}`), count: count(f) }))} />
             <Select value={team} onChange={e => setTeam(e.target.value)} className="lg:ms-auto lg:w-52" aria-label={t('players.team')}>
               <option value="">{t('players.allTeams')}</option>
               {teams.map(n => <option key={n} value={n}>{n}</option>)}
             </Select>
             <SearchInput value={q} onChange={setQ} placeholder={t('pay.search')} className="lg:w-72" />
-          </div>
+          </PageTools>
           {shown.length === 0 ? <Card><Empty icon={<Banknote size={20} />} title={t('pay.noMatch')} /></Card> : phone ? (
             <div data-tour="pay-table" className="space-y-3">
               {shown.map(r => (
@@ -208,8 +210,8 @@ export default function PaymentsPage() {
               ))}
             </div>
           ) : (
-            <Card data-tour="pay-table">
-              <ScrollX pin={false}>
+            <Card data-tour="pay-table" data-fill-grow>
+              <TableFrame label={t('frame.table', { name: t('nav.payments') })} className="rounded-xl">
                 <table className="w-full border-separate border-spacing-0 text-[14.5px]">
                   <thead>
                     <tr>
@@ -248,7 +250,7 @@ export default function PaymentsPage() {
                     </tr>
                   </tfoot>
                 </table>
-              </ScrollX>
+              </TableFrame>
             </Card>
           )}
           <Legend />

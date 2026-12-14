@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { Bot, Check, Copy, Loader2, MessageSquarePlus, Pencil, Send, Sparkles, Square } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { isAdmin, useAuth } from '../lib/auth'
-import { Alert, Button, Card, DeleteButton, Empty, Input, PageHeader, ScrollX, Segmented, Select, Spinner, Stat, Td, Textarea, Th, cx } from '../components/ui'
+import { Alert, Button, Card, DeleteButton, Empty, Input, PageHeader, Segmented, Select, Spinner, Stat, Td, Textarea, Th, cx } from '../components/ui'
+import { TableFrame } from '../components/frame'
 import { HelpButton } from '../layouts/AppShell'
 import { BlockView } from '../components/AssistantBlocks'
 import { ask, failText, plainAnswer, renderAnswer, usd, type Message, type Step, type Thread, type UsageSummary } from '../lib/assistant'
@@ -207,7 +208,8 @@ function ChatTab() {
                 {t(STEP_KEY[busy.step])}
               </div>
             )}
-            <div ref={end} />
+            {/* the end of the thread stops above the question box, which stays at the bottom */}
+            <div ref={end} className="scroll-mb-36" />
           </div>
         )}
         <form data-tour="ai-input" onSubmit={submit} className="sticky bottom-0 z-10 mt-6 -mx-1 bg-paper px-1 pb-[max(.5rem,var(--safe-bottom))] pt-2">
@@ -338,26 +340,26 @@ function UsageTab() {
           <Card className="self-start">
             <h2 className="px-5 pb-2 pt-5 text-lg font-bold">{t('ai.u.byUser')}</h2>
             {s.by_user.length === 0 ? <p className="px-5 pb-5 text-sm text-muted">{t('ai.u.noUsers')}</p> : (
-              <ScrollX>
+              <TableFrame label={t('frame.table', { name: t('ai.u.byUser') })}>
                 <table className="w-full text-[14.5px]">
                   <thead><tr className="border-y border-line-2 bg-paper/70"><Th>{t('ai.u.user')}</Th><Th>{t('ai.u.calls')}</Th><Th>{t('ai.u.cost')}</Th></tr></thead>
                   <tbody>{s.by_user.map(u => (
                     <tr key={u.user_id} className="border-b border-line last:border-0"><Td className="font-semibold"><bdi>{u.name ?? '–'}</bdi></Td><Td><span className="num">{num(u.calls)}</span></Td><Td><bdi className="num whitespace-nowrap">{usd(u.micro)}</bdi></Td></tr>
                   ))}</tbody>
                 </table>
-              </ScrollX>
+              </TableFrame>
             )}
           </Card>
           <Card className="self-start">
             <h2 className="px-5 pb-2 pt-5 text-lg font-bold">{t('ai.u.months')}</h2>
-            <ScrollX>
+            <TableFrame label={t('frame.table', { name: t('ai.u.months') })}>
               <table className="w-full text-[14.5px]">
                 <thead><tr className="border-y border-line-2 bg-paper/70"><Th>{t('ai.u.month')}</Th><Th>{t('ai.u.cost')}</Th></tr></thead>
                 <tbody>{s.months.map(m => (
                   <tr key={m.month} className="border-b border-line last:border-0"><Td className="whitespace-nowrap font-semibold">{monthFull(m.month)}</Td><Td><bdi className="num whitespace-nowrap">{usd(m.total_micro)}</bdi></Td></tr>
                 ))}</tbody>
               </table>
-            </ScrollX>
+            </TableFrame>
             <p className="border-t border-line px-5 py-3 text-[13px] text-muted">{t('ai.u.since')}</p>
           </Card>
         </div>

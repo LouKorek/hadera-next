@@ -4,8 +4,9 @@ import { FilePen, FileSignature } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
-import { Badge, Button, Card, Empty, PageHeader, ScrollX, SearchInput, Segmented, Select, Spinner, Stat, Td, Th } from '../components/ui'
+import { Badge, Button, Card, Empty, PageHeader, SearchInput, Segmented, Select, Spinner, Stat, Td, Th } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
+import { PageTools, TableFrame } from '../components/frame'
 import { nis, STATE_TONE, type ContractRow, type CState } from '../lib/contracts'
 import { date, t } from '../i18n'
 
@@ -33,8 +34,9 @@ export default function ContractsPage() {
   if (!rows) return <Spinner />
   const n = (s: CState) => rows.filter(r => r.state === s).length
   return (
-    <div>
+    <div data-fill>
       <PageHeader eyebrow={season ? t('app.season', { s: season.label }) : undefined} title={t('contracts.title')} description={t('contracts.desc')}
+        filters={[state !== 'all' && t(`contracts.st.${state}`), team && teams.find(([id]) => id === team)?.[1], q.trim() && <bdi>{q.trim()}</bdi>]}
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{can('contracts', 2) && <Button onClick={() => navigate('/contracts/drafts')}><FilePen size={16} />{t('cdr.open')}</Button>}</>} />
       {rows.length === 0 ? <Card><Empty icon={<FileSignature size={20} />} title={t('contracts.empty')}>{t('contracts.emptyHint')}</Empty></Card> : (
         <>
@@ -44,17 +46,17 @@ export default function ContractsPage() {
             <Stat label={t('contracts.ending90')} value={<span className="num">{n('ending')}</span>} />
             <Stat label={t('contracts.disagree')} value={<span className="num">{rows.filter(r => r.disagreements > 0).length}</span>} />
           </div>
-          <div data-tour="contracts-filters" className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center">
+          <PageTools data-tour="contracts-filters" className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center">
             <Segmented value={state} onChange={setState} options={[{ value: 'all', label: t('contracts.st.all'), count: rows.length }, ...(['active', 'unsigned', 'ending', 'ended'] as CState[]).map(s => ({ value: s as Filter, label: t(`contracts.st.${s}`), count: n(s) }))]} />
             <Select value={team} onChange={e => setTeam(e.target.value)} className="lg:ms-auto lg:w-52" aria-label={t('players.team')}>
               <option value="">{t('players.allTeams')}</option>
               {teams.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </Select>
             <SearchInput value={q} onChange={setQ} placeholder={t('contracts.search')} className="lg:w-72" />
-          </div>
-          <Card>
+          </PageTools>
+          <Card data-fill-grow>
             {shown.length === 0 ? <Empty icon={<FileSignature size={20} />} title={t('contracts.noMatch')} /> : (
-              <ScrollX>
+              <TableFrame label={t('frame.table', { name: t('contracts.title') })} className="rounded-xl">
                 <table className="w-full min-w-[860px] text-[14.5px]">
                   <thead><tr className="border-b border-line-2"><Th>{t('contracts.player')}</Th><Th>{t('players.team')}</Th><Th>{t('contracts.period')}</Th><Th>{t('contracts.monthly')}</Th><Th>{t('contracts.total')}</Th><Th>{t('contracts.signed')}</Th><Th>{t('contracts.docs')}</Th><Th>{t('contracts.state')}</Th></tr></thead>
                   <tbody>
@@ -72,7 +74,7 @@ export default function ContractsPage() {
                     ))}
                   </tbody>
                 </table>
-              </ScrollX>
+              </TableFrame>
             )}
           </Card>
         </>

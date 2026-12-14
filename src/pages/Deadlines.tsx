@@ -6,6 +6,7 @@ import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { Alert, Badge, Card, Empty, PageHeader, SearchInput, Segmented, Select, Spinner, Stat, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
+import { PageTools } from '../components/frame'
 import { DL_KINDS, DL_TONE, byWords, daysWords, monthOf, type DeadlineKind, type DeadlineRow } from '../lib/clauses'
 import { fill, monthFull } from '../lib/review'
 import { date, t, tErr } from '../i18n'
@@ -99,7 +100,7 @@ export default function DeadlinesPage() {
   const overdue = count(r => r.severity === 'overdue')
   return (
     <div>
-      <PageHeader title={t('nav.deadlines')} description={can('contracts') ? t('dl.desc') : <>{t('dl.desc')} {t('dl.limited')}</>} actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
+      <PageHeader title={t('nav.deadlines')} description={can('contracts') ? t('dl.desc') : <>{t('dl.desc')} {t('dl.limited')}</>} filters={[kind !== 'all' && t(`dl.k.${kind}`), team, q.trim() && <bdi>{q.trim()}</bdi>]} actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       {rows.length === 0 ? <Card><Empty icon={<CalendarClock size={20} />} title={t('dl.empty')}>{t('dl.emptyHint')}</Empty></Card> : (
         <>
@@ -108,14 +109,14 @@ export default function DeadlinesPage() {
             <Stat label={t('dl.stat.30')} value={<span className="num">{count(r => r.severity === 'high')}</span>} />
             <div className="col-span-2 lg:col-span-1"><Stat label={t('dl.stat.90')} value={<span className="num">{count(r => r.severity === 'high' || r.severity === 'medium')}</span>} /></div>
           </div>
-          <div data-tour="dl-filters" className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center">
+          <PageTools data-tour="dl-filters" className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center">
             <Segmented value={kind} onChange={setKind} options={[{ value: 'all' as KindFilter, label: t('dl.k.all'), count: base.length }, ...DL_KINDS.map(k => ({ value: k as KindFilter, label: t(`dl.k.${k}`), count: base.filter(r => r.kind === k).length }))]} />
             <Select value={team} onChange={e => setTeam(e.target.value)} className="lg:ms-auto lg:w-52" aria-label={t('players.team')}>
               <option value="">{t('players.allTeams')}</option>
               {teams.map(x => <option key={x} value={x}>{x}</option>)}
             </Select>
             <SearchInput value={q} onChange={setQ} placeholder={t('dl.search')} className="lg:w-64" />
-          </div>
+          </PageTools>
           {groups.length === 0 ? <Card><Empty icon={<CalendarClock size={20} />} title={t('dl.noMatch')} /></Card> : (
             <div data-tour="dl-list" className="space-y-5">
               {groups.map(g => (

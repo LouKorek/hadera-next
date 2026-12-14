@@ -274,7 +274,7 @@ export default function ContractDraftPage() {
   return (
     <div>
       {back}
-      <PageHeader title={kindLabel(d.kind)}
+      <PageHeader title={kindLabel(d.kind)} pinDescription
         description={<span className="flex flex-wrap items-center gap-2">
           {d.data.player_name ? <span className="font-semibold text-text">{String(d.data.player_name)}</span> : null}
           {d.seq != null && <bdi className="num">{doc}</bdi>}
@@ -330,8 +330,8 @@ export default function ContractDraftPage() {
         </fieldset>
 
         {wide && (
-          <div className="sticky top-6 min-w-0" data-tour="draft-preview">
-            <Preview html={html} height="calc(100dvh - 3rem)" />
+          <div className="sticky min-w-0" style={{ top: 'calc(var(--stick-top) + var(--head-h) + .75rem)' }} data-tour="draft-preview">
+            <Preview html={html} height="calc(100dvh - var(--stick-top) - var(--head-h) - 1.5rem)" />
           </div>
         )}
       </div>

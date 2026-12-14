@@ -4,7 +4,8 @@ import { ChevronRight, FilePlus2, FileSignature } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
-import { Badge, Button, Card, Empty, Modal, PageHeader, ScrollX, SearchInput, Spinner, Td, Th, cx } from '../components/ui'
+import { Badge, Button, Card, Empty, Modal, PageHeader, SearchInput, Spinner, Td, Th, cx } from '../components/ui'
+import { TableFrame } from '../components/frame'
 import { HelpButton } from '../layouts/AppShell'
 import { docNo, isKind, KINDS, kindLabel, type Data, type Kind } from '../lib/contractDocs'
 import { ageOf, type SquadRow } from '../lib/players'
@@ -90,13 +91,13 @@ export default function ContractDraftsPage() {
   if (!rows) return <Spinner />
   const label = (sid: string | null) => seasons.find(s => s.id === sid)?.label ?? ''
   return (
-    <div>
+    <div data-fill>
       <Link to="/contracts" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-text"><ChevronRight size={16} className="ltr:-scale-x-100" />{t('cdr.back')}</Link>
       <PageHeader title={t('cdr.title')} description={t('cdr.desc')}
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />{can('contracts', 2) && <Button variant="primary" onClick={() => setCreating(true)}><FilePlus2 size={16} />{t('cdr.new')}</Button>}</>} />
-      <Card data-tour="drafts-table">
+      <Card data-tour="drafts-table" data-fill-grow>
         {rows.length === 0 ? <Empty icon={<FileSignature size={20} />} title={t('cdr.empty')}>{t('cdr.emptyHint')}</Empty> : (
-          <ScrollX>
+          <TableFrame label={t('frame.table', { name: t('cdr.title') })}>
             <table className="w-full min-w-[820px] text-[14.5px]">
               <thead><tr className="border-b border-line-2"><Th>{t('cdr.no')}</Th><Th>{t('cdr.file')}</Th><Th>{t('cdr.kind')}</Th><Th>{t('cdr.player')}</Th><Th>{t('cdr.status')}</Th><Th>{t('cdr.updated')}</Th></tr></thead>
               <tbody>
@@ -112,7 +113,7 @@ export default function ContractDraftsPage() {
                 ))}
               </tbody>
             </table>
-          </ScrollX>
+          </TableFrame>
         )}
       </Card>
       {creating && <NewDraft onClose={() => setCreating(false)} />}

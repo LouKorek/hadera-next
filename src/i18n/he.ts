@@ -1025,4 +1025,7 @@ export const he = {
   'dl.s.option_plain': 'המועד האחרון לממש אופציה בחוזה.', 'dl.s.loan_plain': 'ההשאלה מסתיימת.',
   'dl.limited': 'מוצגים התאריכים בלבד: בלי סכומים ובלי תנאי החוזה.',
   'tour.users.3.t': 'מה כל סוג רואה', 'tour.users.3.b': 'הרשימה הזו נבנית מההרשאות שבמסד הנתונים, כך שהיא תמיד מראה בדיוק מה כל סוג רואה, עורך ולא רואה.',
+  // what stays in view (the frozen header, filters and table frames)
+  'frame.filtered': 'מסונן:', 'frame.change': 'שינוי', 'frame.offline': 'אין חיבור לרשת',
+  'frame.table': 'טבלה: {name}. אפשר לגלול בה לכל הכיוונים',
 } as const

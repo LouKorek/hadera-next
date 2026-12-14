@@ -4,8 +4,9 @@ import { Users2 } from 'lucide-react'
 import { supabase, type Team } from '../lib/supabase'
 import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
-import { Badge, Card, Empty, PageHeader, ScrollX, SearchInput, Select, Spinner, Td, Th } from '../components/ui'
+import { Badge, Card, Empty, PageHeader, SearchInput, Select, Spinner, Td, Th } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
+import { PageTools, TableFrame } from '../components/frame'
 import { ageOf, pct, playersCount, SQUAD_TONE, type SquadRow } from '../lib/players'
 import { date, t } from '../i18n'
 
@@ -30,22 +31,23 @@ export default function PlayersPage() {
   }, [rows, team, q])
   if (!rows) return <Spinner />
   return (
-    <div>
+    <div data-fill>
       <PageHeader eyebrow={season ? t('app.season', { s: season.label }) : undefined} title={t('players.title')} description={t('players.desc')}
+        filters={[team && teams.find(tm => tm.id === team)?.name, q.trim() && <bdi>{q.trim()}</bdi>]}
         actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
       {rows.length === 0 ? <Card><Empty icon={<Users2 size={20} />} title={t('players.empty')}>{t('players.emptyHint')}</Empty></Card> : (
         <>
-          <div data-tour="players-filters" className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <PageTools data-tour="players-filters" className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <SearchInput value={q} onChange={setQ} placeholder={t('players.search')} className="sm:w-80" />
             <Select value={team} onChange={e => setParams(e.target.value ? { team: e.target.value } : {}, { replace: true })} className="sm:w-56" aria-label={t('players.team')}>
               <option value="">{t('players.allTeams')}</option>
               {teams.map(tm => <option key={tm.id} value={tm.id}>{tm.name}</option>)}
             </Select>
             <div className="text-sm text-muted sm:ms-auto">{playersCount(shown.length)}</div>
-          </div>
-          <Card data-tour="players-table">
+          </PageTools>
+          <Card data-tour="players-table" data-fill-grow>
             {shown.length === 0 ? <Empty icon={<Users2 size={20} />} title={t('players.noMatch')} /> : (
-              <ScrollX>
+              <TableFrame label={t('frame.table', { name: t('players.title') })} className="rounded-xl">
                 <table className="w-full min-w-[760px] text-[14.5px]">
                   <thead><tr className="border-b border-line-2"><Th>{t('players.name')}</Th><Th>{t('players.team')}</Th><Th>{t('players.born')}</Th><Th>{t('players.age')}</Th><Th>{t('players.ifaNo')}</Th><Th>{t('players.years')}</Th><Th>{t('players.minutes')}</Th><Th>{t('players.status')}</Th></tr></thead>
                   <tbody>
@@ -63,7 +65,7 @@ export default function PlayersPage() {
                     ))}
                   </tbody>
                 </table>
-              </ScrollX>
+              </TableFrame>
             )}
           </Card>
         </>

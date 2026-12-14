@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase, type Department, type Team } from '../lib/supabase'
 import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
-import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, ScrollX, Spinner, Td, Th } from '../components/ui'
+import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Spinner, Td, Th } from '../components/ui'
+import { TableFrame } from '../components/frame'
 import { HelpButton } from '../layouts/AppShell'
 import { date, t, tErr } from '../i18n'
 
@@ -55,7 +56,7 @@ export default function SettingsPage() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card data-tour="settings-teams" className="p-5">
           <h2 className="mb-3 text-lg font-bold">{t('settings.teams')}</h2>
-          <ScrollX className="rounded-lg border border-line">
+          <TableFrame label={t('frame.table', { name: t('settings.teams') })} className="rounded-lg border border-line">
             <table className="w-full min-w-[560px] text-[14.5px]">
               <thead className="bg-paper/70"><tr><Th>{t('overview.team')}</Th><Th>{t('overview.department')}</Th><Th>{t('overview.league')}</Th><Th>{t('overview.ifaNo')}</Th><Th /></tr></thead>
               <tbody>
@@ -68,7 +69,7 @@ export default function SettingsPage() {
                 ))}
               </tbody>
             </table>
-          </ScrollX>
+          </TableFrame>
         </Card>
         <Card className="p-5">
           <h2 className="mb-1 text-lg font-bold">{t('settings.seasons')}</h2>

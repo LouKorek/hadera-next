@@ -3,7 +3,8 @@ import { FolderTree, FolderUp } from 'lucide-react'
 import { supabase, type Team } from '../lib/supabase'
 import { read } from '../lib/data'
 import { useAuth, isAdmin } from '../lib/auth'
-import { Alert, Badge, Button, Card, Empty, Modal, PageHeader, ScrollX, SearchInput, Segmented, Spinner, Stat, Td, Th } from '../components/ui'
+import { Alert, Badge, Button, Card, Empty, Modal, PageHeader, SearchInput, Segmented, Spinner, Stat, Td, Th } from '../components/ui'
+import { PageTools, TableFrame } from '../components/frame'
 import { HelpButton } from '../layouts/AppShell'
 import { FILE_COLS, fileSize, loadFolder, type FileRow, type Progress, type Summary } from '../lib/load'
 import { date, t, type Key } from '../i18n'
@@ -63,8 +64,9 @@ export default function FilesPage() {
   const contracts = rows.filter(r => r.kind === 'contract')
   const state = (r: FileRow): [Key, 'good' | 'info' | 'warn' | 'neutral'] => !r.uploaded_at ? ['files.st.waiting', 'warn'] : r.kind === 'sheet' ? (r.read_at ? ['files.st.read', 'good'] : ['files.st.stored', 'neutral']) : r.kind === 'contract' ? (r.player_id ? ['files.st.linked', 'good'] : ['files.st.unlinked', 'warn']) : ['files.st.stored', 'neutral']
   return (
-    <div>
+    <div data-fill>
       <PageHeader eyebrow={t('nav.group.system')} title={t('files.title')} description={t('files.desc')}
+        filters={[kind !== 'all' && t(kind === 'sheet' ? 'files.sheets' : 'files.contracts'), q.trim() && <bdi>{q.trim()}</bdi>]}
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />
           {admin && <Button variant="primary" onClick={() => input.current?.click()}><FolderUp size={16} />{t(rows.length ? 'files.loadAgain' : 'files.load')}</Button>}</>} />
       <input ref={input} type="file" multiple hidden onChange={e => picked(e.target.files)} {...{ webkitdirectory: '', directory: '' }} />
@@ -76,13 +78,13 @@ export default function FilesPage() {
             <Stat label={t('files.linked')} value={<span className="num">{contracts.filter(r => r.player_id).length}</span>} />
             <Stat label={t('files.unlinked')} value={<span className="num">{contracts.filter(r => !r.player_id).length}</span>} />
           </div>
-          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <PageTools className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <Segmented value={kind} onChange={setKind} options={[{ value: 'all', label: t('files.all'), count: rows.length }, { value: 'sheet', label: t('files.sheets'), count: n('sheet') }, { value: 'contract', label: t('files.contracts'), count: n('contract') }]} />
             <SearchInput value={q} onChange={setQ} placeholder={t('files.search')} className="sm:ms-auto sm:w-80" />
-          </div>
-          <Card>
+          </PageTools>
+          <Card data-fill-grow>
             {shown.length === 0 ? <Empty icon={<FolderTree size={20} />} title={t('files.noMatch')} /> : (
-              <ScrollX>
+              <TableFrame label={t('frame.table', { name: t('files.title') })}>
                 <table className="w-full min-w-[760px] text-[14.5px]">
                   <thead><tr className="border-b border-line-2"><Th>{t('files.name')}</Th><Th>{t('files.where')}</Th><Th>{t('files.kind')}</Th><Th>{t('files.size')}</Th><Th>{t('files.modified')}</Th><Th>{t('files.state')}</Th></tr></thead>
                   <tbody>
@@ -97,7 +99,7 @@ export default function FilesPage() {
                       </tr>) })}
                   </tbody>
                 </table>
-              </ScrollX>
+              </TableFrame>
             )}
           </Card>
         </>

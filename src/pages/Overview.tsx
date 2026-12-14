@@ -4,7 +4,8 @@ import { Check, ListChecks } from 'lucide-react'
 import { supabase, type Department, type Team } from '../lib/supabase'
 import { read } from '../lib/data'
 import { useAuth, isAdmin } from '../lib/auth'
-import { Badge, Card, PageHeader, ScrollX, Spinner, Stat, Td, Th, cx } from '../components/ui'
+import { Badge, Card, PageHeader, Spinner, Stat, Td, Th, cx } from '../components/ui'
+import { TableFrame } from '../components/frame'
 import { HelpButton } from '../layouts/AppShell'
 import { BUILD_STAGE } from '../lib/nav'
 import { SEV_TONE, SEVERITIES, type ReviewCounts } from '../lib/review'
@@ -78,7 +79,7 @@ export default function Overview() {
 
         <Card className="p-5">
           <h2 className="mb-3 text-lg font-bold">{t('overview.teamsTitle')}</h2>
-          <ScrollX className="rounded-lg border border-line">
+          <TableFrame label={t('frame.table', { name: t('overview.teamsTitle') })} className="rounded-lg border border-line">
             <table className="w-full min-w-[520px] text-[14.5px]">
               <thead className="bg-paper/70"><tr><Th>{t('overview.team')}</Th><Th>{t('overview.department')}</Th><Th>{t('overview.league')}</Th><Th>{t('overview.ifaNo')}</Th></tr></thead>
               <tbody>
@@ -89,7 +90,7 @@ export default function Overview() {
                 ))}
               </tbody>
             </table>
-          </ScrollX>
+          </TableFrame>
         </Card>
       </div>
     </div>

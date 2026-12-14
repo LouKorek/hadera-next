@@ -3,7 +3,8 @@ import { Check, Copy, Link2, Plus } from 'lucide-react'
 import { supabase, PROFILE_COLS, ROLES, USERNAME_RE, type Department, type Profile, type Role, type Status, type Team } from '../lib/supabase'
 import { read } from '../lib/data'
 import { useAuth } from '../lib/auth'
-import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, ScrollX, Select, Spinner, Td, Th, cx } from '../components/ui'
+import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Td, Th, cx } from '../components/ui'
+import { TableFrame } from '../components/frame'
 import { HelpButton } from '../layouts/AppShell'
 import { scopeMissing, scopeOf, summarize, userTitle, type RoleMatrix, type ScopeKind } from '../lib/userTypes'
 import { date, t, tErr, type Key } from '../i18n'
@@ -233,13 +234,13 @@ export default function UsersPage() {
   if (!rows) return <Spinner />
   const canOwner = profile?.role === 'owner'
   return (
-    <div>
+    <div data-fill>
       <PageHeader eyebrow={t('nav.group.system')} title={t('users.title')} description={t('users.desc')}
         actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" /><Button variant="primary" onClick={() => setForm('new')}><Plus size={16} />{t('users.new')}</Button></>} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
-      <Card data-tour="users-table">
+      <Card data-tour="users-table" data-fill-grow>
         {rows.length === 0 ? <Empty icon={<Plus size={20} />} title={t('users.empty')} /> : (
-          <ScrollX>
+          <TableFrame label={t('frame.table', { name: t('users.title') })}>
             <table className="w-full min-w-[720px] text-[14.5px]">
               <thead><tr className="border-b border-line-2"><Th>{t('users.name')}</Th><Th>{t('users.username')}</Th><Th>{t('users.type')}</Th><Th>{t('users.status')}</Th><Th>{t('users.lastSeen')}</Th><Th /></tr></thead>
               <tbody>
@@ -264,7 +265,7 @@ export default function UsersPage() {
                 })}
               </tbody>
             </table>
-          </ScrollX>
+          </TableFrame>
         )}
       </Card>
       <TypesCard club={club} />
