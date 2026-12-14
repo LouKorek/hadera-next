@@ -15,7 +15,7 @@ for f in sys.argv[1:]:
     views = [raw.read(n).decode() for n in raw.namelist() if re.match(r'xl/worksheets/sheet\d+\.xml', n)]
     ok(f'{rep}: every sheet is right to left', all('rightToLeft="1"' in v for v in views))
     ws = wb[wb.sheetnames[0]]
-    ok(f'{rep}: title block: club, report, filters, who and when', ws['A1'].value == 'הפועל חדרה' and ws['A2'].value == data['head']['title'] and 'משתמש' not in str(ws['A3'].value) and data['head']['by'] in str(ws['A4'].value))
+    ok(f'{rep}: title block: club, report, filters, who and when', ws['A1'].value == 'הפועל חדרה' and str(ws['A2'].value).split(' · ')[0] == data['head']['title'] and 'משתמש' not in str(ws['A3'].value) and data['head']['by'] in str(ws['A4'].value))
     hdr = next(r for r in range(1, 20) if ws.cell(r, 1).value == 'שחקן')
     ok(f'{rep}: the header row is frozen (title block and header stay on screen)', ws.freeze_panes == f'A{hdr + 1}')
     ok(f'{rep}: the header is bold', all(ws.cell(hdr, c).font.b for c in range(1, ws.max_column + 1) if ws.cell(hdr, c).value))

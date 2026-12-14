@@ -59,6 +59,19 @@ export function cellText(c: Cell): string {
 }
 export const isNumeric = (ty: CellType) => ty === 'money' || ty === 'int' || ty === 'num'
 
+/** How each column sits in a printed table (Excel and PDF), header and values alike: the first column (who or what the
+ *  row is about) and a column of long text start at the reading side; dates, numbers, money, yes/no and short words
+ *  are centred. "Short" is what fits one line of a narrow column. */
+export const SHORT_TEXT = 16
+export function colAligns(sec: Section): ('start' | 'mid')[] {
+  return sec.cols.map((c, i) => {
+    if (isNumeric(c.type) || c.type === 'date') return 'mid'
+    if (i === 0) return 'start'
+    const longest = sec.rows.reduce((a, r) => Math.max(a, r.cells[i]?.v == null ? 0 : cellText(r.cells[i]).length), 0)
+    return longest <= SHORT_TEXT ? 'mid' : 'start'
+  })
+}
+
 const col = (key: string, type: CellType, width: number, label?: string): Col => ({ key, type, width, label: label ?? t(`rep.c.${key}` as Key) })
 const teamName = (s: unknown) => (s == null || s === '' ? t('rep.noTeam') : String(s))
 const totalLabel = (team?: unknown) => team === undefined ? t('rep.total') : t('rep.totalTeam', { team: teamName(team) })

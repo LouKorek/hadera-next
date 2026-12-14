@@ -6,9 +6,16 @@
 // header row that stays in place on the screen and repeats on every printed page · thin lines, every second row
 // shaded, team totals and the grand total set apart · real numbers (₪), real dates shown dd.mm.yyyy · A4, the page's
 // width fitted, landscape for a wide table, "עמוד X מתוך Y" at the foot. The last sheet explains every column.
+// Type: one family, Arial. A workbook cannot carry a font inside it, it can only name one, and the system's own font
+// (Heebo) is on nobody's computer; Arial is the Hebrew font that Excel has on Windows, on a Mac, on a phone and on the
+// web alike, so the sheet looks the same wherever it is opened. The sizes set the order of reading: title 20, club 14,
+// table 11 (header and totals bold, the grand total 12), the small print 9.5.
+// Cells: everything is centred top to bottom; a column's header and its values sit the same way (colAligns in
+// reports.ts): the first column and long text at the reading side, everything else in the middle. Every row has a
+// height of its own, worked out from its longest text, and a column is as wide as what is in it needs.
 import { colName, dateSerial, xmlText, zipStored } from '../../supabase/functions/_shared/xlsx_write'
-import type { Cell, CellType, Model, Section } from './reports'
-import { cellText, filterWords, whenText } from './reports'
+import type { Cell, CellType, Col, Model, Row, Section } from './reports'
+import { cellText, colAligns, filterWords, whenText } from './reports'
 import { t } from '../i18n'
 
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -19,18 +26,23 @@ const RED = 'FFC0181E', INK = 'FF1B1B1F', PAPER = 'FFF3F0EA', ZEBRA = 'FFFAF8F5'
 export const sheetName = (s: string) => s.replace(/[[\]/\\:*?]/g, ' ').slice(0, 31).trim() || 'Sheet'
 
 // ───────── styles ─────────
-// 0 plain · 1 club band · 2 report title · 3 meta line · 4 summary line · 5 header · 6 explanation text · 7 explanation column name
+// 0 plain · 1 club band · 2 report title · 3 meta line · 4 summary line · 5 header (centred) · 6 explanation text
+// · 7 explanation column name · 8 header of a column that starts at the reading side
 // then, for each kind of row (plain, shaded, team total, grand total) and each kind of value: BODY + kind * KINDS + value
-const S = { band: 1, title: 2, meta: 3, summary: 4, head: 5, explain: 6, explainName: 7 } as const
-const BODY = 8
-type Value = 'text' | 'int' | 'money' | 'money2' | 'date' | 'num'
-const VALUES: Value[] = ['text', 'int', 'money', 'money2', 'date', 'num']
-const FMT: Record<Value, number> = { text: 0, int: 3, money: 165, money2: 166, date: 164, num: 167 }
+const S = { band: 1, title: 2, meta: 3, summary: 4, head: 5, explain: 6, explainName: 7, headStart: 8 } as const
+const BODY = 9
+// text: at the reading side, wrapped · mid: short words, centred · the rest: numbers and dates, centred, read left to right
+type Value = 'text' | 'mid' | 'int' | 'money' | 'money2' | 'date' | 'num'
+const VALUES: Value[] = ['text', 'mid', 'int', 'money', 'money2', 'date', 'num']
+const FMT: Record<Value, number> = { text: 0, mid: 0, int: 3, money: 165, money2: 166, date: 164, num: 167 }
+// heights in points: one line of the table's type, and what each kind of row starts from
+const LEADING = 14.25, H = { plain: 22, team: 24, all: 28, head: 30, band: 34, title: 42, meta: 17, summary: 26 } as const
 const styleOf = (row: 0 | 1 | 2 | 3, v: Value) => BODY + row * VALUES.length + VALUES.indexOf(v)
 
 function stylesXml(): string {
   const font = (o: { b?: boolean; sz: number; color?: string }) => `<font>${o.b ? '<b/>' : ''}<sz val="${o.sz}"/>${o.color ? `<color rgb="${o.color}"/>` : ''}<name val="Arial"/><family val="2"/></font>`
-  const fonts = [font({ sz: 10 }), font({ b: true, sz: 10 }), font({ b: true, sz: 14, color: 'FFFFFFFF' }), font({ b: true, sz: 16, color: INK }), font({ sz: 9, color: GREY }), font({ b: true, sz: 10, color: 'FFFFFFFF' })]
+  // 0 table · 1 table, bold · 2 club band · 3 report title · 4 small print · 5 header · 6 grand total
+  const fonts = [font({ sz: 11 }), font({ b: true, sz: 11 }), font({ b: true, sz: 14, color: 'FFFFFFFF' }), font({ b: true, sz: 20, color: INK }), font({ sz: 9.5, color: GREY }), font({ b: true, sz: 11, color: 'FFFFFFFF' }), font({ b: true, sz: 12 })]
   const solid = (c: string) => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`
   const fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', solid(RED), solid(INK), solid(ZEBRA), solid(PAPER), solid(TOTAL)]
   const side = (n: string, style: string, c: string) => `<${n} style="${style}"><color rgb="${c}"/></${n}>`
@@ -38,15 +50,17 @@ function stylesXml(): string {
     `<border>${side('left', 'thin', LINE)}${side('right', 'thin', LINE)}${side('top', 'thin', LINE)}${side('bottom', 'thin', LINE)}<diagonal/></border>`,
     `<border>${side('left', 'thin', LINE)}${side('right', 'thin', LINE)}${side('top', 'medium', INK)}${side('bottom', 'thin', INK)}<diagonal/></border>`,
     `<border><left/><right/><top/>${side('bottom', 'medium', RED)}<diagonal/></border>`]
-  const xf = (o: { fmt?: number; font?: number; fill?: number; border?: number; h?: string; wrap?: boolean; v?: string; indent?: number }) =>
+  // ltr: a number or a date is read left to right whatever the sheet's direction, so "₪ 1,500" is drawn the same in every Excel
+  const xf = (o: { fmt?: number; font?: number; fill?: number; border?: number; h?: string; wrap?: boolean; indent?: number; ltr?: boolean }) =>
     `<xf numFmtId="${o.fmt ?? 0}" fontId="${o.font ?? 0}" fillId="${o.fill ?? 0}" borderId="${o.border ?? 0}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">`
-    + `<alignment${o.h ? ` horizontal="${o.h}"` : ''} vertical="${o.v ?? 'center'}"${o.wrap ? ' wrapText="1"' : ''}${o.indent ? ` indent="${o.indent}"` : ''} readingOrder="2"/></xf>`
+    + `<alignment${o.h ? ` horizontal="${o.h}"` : ''} vertical="center"${o.wrap ? ' wrapText="1"' : ''}${o.indent ? ` indent="${o.indent}"` : ''} readingOrder="${o.ltr ? 1 : 2}"/></xf>`
   const xfs = [xf({}), xf({ font: 2, fill: 2, h: 'right', indent: 1 }), xf({ font: 3, h: 'right', border: 3 }), xf({ font: 4, h: 'right' }),
     xf({ font: 1, fill: 5, h: 'right', wrap: true, indent: 1 }), xf({ font: 5, fill: 3, border: 1, h: 'center', wrap: true }),
-    xf({ border: 1, h: 'right', wrap: true, v: 'top' }), xf({ font: 1, border: 1, h: 'right', wrap: true, v: 'top' })]
+    xf({ border: 1, h: 'right', wrap: true, indent: 1 }), xf({ font: 1, border: 1, h: 'right', wrap: true, indent: 1 }),
+    xf({ font: 5, fill: 3, border: 1, h: 'right', wrap: true, indent: 1 })]
   // a row's look: plain, shaded, a team's total, the grand total
-  const rows = [{ font: 0, fill: 0, border: 1 }, { font: 0, fill: 4, border: 1 }, { font: 1, fill: 5, border: 1 }, { font: 1, fill: 6, border: 2 }]
-  for (const r of rows) for (const v of VALUES) xfs.push(xf({ ...r, fmt: FMT[v], h: v === 'text' ? 'right' : v === 'date' ? 'center' : 'left', wrap: v === 'text', indent: v === 'date' ? 0 : 1 }))
+  const rows = [{ font: 0, fill: 0, border: 1 }, { font: 0, fill: 4, border: 1 }, { font: 1, fill: 5, border: 1 }, { font: 6, fill: 6, border: 2 }]
+  for (const r of rows) for (const v of VALUES) xfs.push(v === 'text' ? xf({ ...r, h: 'right', wrap: true, indent: 1 }) : v === 'mid' ? xf({ ...r, h: 'center', wrap: true }) : xf({ ...r, fmt: FMT[v], h: 'center', ltr: true }))
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="${MAIN}">`
     + '<numFmts count="4"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/><numFmt numFmtId="165" formatCode="&quot;₪&quot; #,##0"/><numFmt numFmtId="166" formatCode="&quot;₪&quot; #,##0.00"/><numFmt numFmtId="167" formatCode="#,##0.##"/></numFmts>'
     + `<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders>`
@@ -65,49 +79,103 @@ function across(n: number, width: number, text: string, style: number, height: n
   if (width > 1) merges.push(`A${n}:${colName(width - 1)}${n}`)
   return `<row r="${n}" ht="${height}" customHeight="1">${cells.join('')}</row>`
 }
-/** which look a column's values take: money with agorot only where some value has them; a whole "num" stays whole */
-function valueOf(type: CellType, cells: Cell[]): Value {
-  if (type === 'money') return cells.some(c => c.v != null && Math.round(Number(c.v)) % 100 !== 0) ? 'money2' : 'money'
-  return type === 'int' ? 'int' : type === 'date' ? 'date' : type === 'num' ? 'num' : 'text'
+/** which look a column's values take: money with agorot only where some value has them; a whole "num" stays whole;
+ *  words are centred where the column is one of short words (mid) */
+function valueOf(type: CellType, cells: Cell[], mid: boolean): Value {
+  if (type === 'money') return cells.some(c => c?.v != null && Math.round(Number(c.v)) % 100 !== 0) ? 'money2' : 'money'
+  return type === 'int' ? 'int' : type === 'date' ? 'date' : type === 'num' ? 'num' : mid ? 'mid' : 'text'
 }
-function cellXml(ref: string, c: Cell, v: Value, row: 0 | 1 | 2 | 3): string {
-  if (c.v == null) return blank(ref, styleOf(row, v === 'date' ? 'text' : v))
+const words = (v: Value) => v === 'text' || v === 'mid'
+// How wide a text is drawn, in the width of a digit, which is what a column's width is counted in. The widths are
+// Arial's own (a digit 1, a space half, each Hebrew letter its own: ו י ן under half, ש מ ת a digit and a quarter), so
+// a row's height and a column's width are worked out from the text itself and not from its number of characters.
+const HEB = [1.13, 1.08, 0.76, 1, 1.14, 0.47, 0.58, 1.18, 1.17, 0.47, 0.96, 0.94, 0.95, 1.22, 1.24, 0.47, 0.7, 1.18, 1.05, 1.12, 1.1, 0.91, 0.98, 1.06, 0.96, 1.31, 1.24]
+function wide(s: string): number {
+  let w = 0
+  for (const ch of s) {
+    const c = ch.codePointAt(0) ?? 0
+    w += c >= 0x5d0 && c <= 0x5ea ? HEB[c - 0x5d0] : c >= 48 && c <= 57 ? 1 : ' .,:;\'!|·\u00a0'.includes(ch) ? 0.5 : '-()[]/"–'.includes(ch) ? 0.64 : c >= 97 && c <= 122 ? 0.9 : c >= 65 && c <= 90 ? 1.22 : ch === '₪' ? 1.53 : c < 0x20 || (c >= 0x200b && c <= 0x200f) ? 0 : 1.1
+  }
+  return w * 1.05
+}
+/** how wide a value is drawn, in digits */
+function drawn(c: Cell | undefined, v: Value): number {
+  if (!c || c.v == null) return 0
+  if (v === 'date') return 10
+  if (v === 'money' || v === 'money2') return Math.round(Math.abs(Number(c.v)) / 100).toLocaleString('en-US').length + (v === 'money2' ? 5 : 2.5) + (Number(c.v) < 0 ? 1 : 0)
+  if (v === 'int' || v === 'num') return Number(c.v).toLocaleString('en-US', { maximumFractionDigits: 2 }).length
+  return wide(cellText(c))
+}
+/** A column's width, in characters: what the report asked for, and never less than its values need on one line (text
+ *  of a sentence or more keeps the report's width and wraps) or than the longest word of its header. */
+function widthOf(col: Col, v: Value, cells: (Cell | undefined)[]): number {
+  const longest = cells.reduce((a, c) => Math.max(a, drawn(c, v)), 0)
+  const word = col.label.split(/\s+/).reduce((a, w) => Math.max(a, wide(w) * 1.08), 0)
+  const need = v === 'text' && longest > 40 ? 0 : longest + (v === 'text' ? 4 : 3)
+  return Math.ceil(Math.max(8, col.width, need, word + 3))
+}
+/** How many lines a text takes in a column of that width: the words are laid down one after another, as Excel wraps
+ *  them. `inner` is what the cell's own margins take off the column (more where the text is set in from the side). */
+function linesOf(text: string, width: number, inner = 2): number {
+  const room = Math.max(width - inner, 4)
+  let lines = 1, at = 0
+  for (const w of text.split(/[ \n]+/).filter(Boolean)) {
+    const len = wide(w)
+    if (at > 0 && at + 0.5 + len > room) { lines++; at = 0 }
+    if (len > room) { lines += Math.ceil(len / room) - 1; at = len % room } else at += (at > 0 ? 0.5 : 0) + len
+  }
+  return lines
+}
+function rowHeight(r: Row, kinds: Value[], widths: number[]): number {
+  const lines = r.cells.reduce((a, c, i) => words(kinds[i]) && c.v != null ? Math.max(a, linesOf(cellText(c), widths[i], kinds[i] === 'mid' ? 1 : 2)) : a, 1)
+  return (r.total === 'all' ? H.all : r.total === 'team' ? H.team : H.plain) + (lines - 1) * LEADING
+}
+function cellXml(ref: string, c: Cell, col: Value, row: 0 | 1 | 2 | 3): string {
+  if (c.v == null) return blank(ref, styleOf(row, col === 'text' ? 'text' : 'mid'))
+  // a cell can be of another kind than its column: a count in a totals row under a column of words stays a number
+  const v: Value = !words(col) ? col : c.t === 'int' ? 'int' : c.t === 'num' ? 'num' : c.t === 'date' ? 'date'
+    : c.t === 'money' ? (Math.round(Number(c.v)) % 100 !== 0 ? 'money2' : 'money') : col
   if (v === 'money' || v === 'money2') return num(ref, Number(c.v) / 100, styleOf(row, v))
   if (v === 'int' || v === 'num') return num(ref, Number(c.v), styleOf(row, v))
   if (v === 'date') return num(ref, dateSerial(String(c.v).slice(0, 10)), styleOf(row, 'date'))
-  return str(ref, cellText(c), styleOf(row, 'text'))
+  return str(ref, cellText(c), styleOf(row, v))
 }
 
 interface Built { xml: string; titles: number }
 function sheetXml(m: Model, sec: Section, first: boolean): Built {
   const h = m.head, w = Math.max(sec.cols.length, 1), merges: string[] = [], rows: string[] = []
-  const chars = sec.cols.reduce((a, c) => a + Math.max(c.width, 8), 0) || 60
+  const aligns = colAligns(sec)
+  const kinds = sec.cols.map((c, i) => valueOf(c.type, sec.rows.map(r => r.cells[i]), aligns[i] === 'mid'))
+  const widths = sec.cols.map((c, i) => widthOf(c, kinds[i], sec.rows.map(r => r.cells[i])))
+  const chars = widths.reduce((a, x) => a + x, 0) || 60
   let n = 1
-  rows.push(across(n++, w, h.club, S.band, 30, merges))
-  rows.push(across(n++, w, sec.title ? `${h.title} · ${sec.title}` : h.title, S.title, 32, merges))
-  rows.push(across(n++, w, `${t('rep.h.filters')}: ${filterWords(h)}`, S.meta, 16, merges))
-  rows.push(across(n++, w, t('rep.h.exported', { when: whenText(h.generated_at), by: h.by }), S.meta, 16, merges))
+  rows.push(across(n++, w, h.club, S.band, H.band, merges))
+  rows.push(across(n++, w, sec.title ? `${h.title} · ${sec.title}` : h.title, S.title, H.title, merges))
+  rows.push(across(n++, w, `${t('rep.h.filters')}: ${filterWords(h)}`, S.meta, H.meta, merges))
+  rows.push(across(n++, w, t('rep.h.exported', { when: whenText(h.generated_at), by: h.by }), S.meta, H.meta, merges))
   if (m.summary.length) {
-    const line = m.summary.map(s => `${s.label}: ${s.value}`).join('     ·     ')
-    rows.push(across(n++, w, line, S.summary, 20 * Math.max(1, Math.ceil(line.length * 1.15 / chars)), merges))
+    // a figure never leaves its name: the spaces inside "name: figure" do not break, so the line wraps only between two
+    // of them, and what is between them is a gap and nothing else (a dot would be left alone at the end of a line)
+    const line = m.summary.map(s => `${s.label}: ${s.value}`.replace(/ /g, '\u00a0')).join('        ')
+    rows.push(across(n++, w, line, S.summary, H.summary + (linesOf(line, chars / 1.08) - 1) * LEADING, merges))
   }
-  rows.push(`<row r="${n++}" ht="8" customHeight="1"/>`)
+  rows.push(`<row r="${n++}" ht="10" customHeight="1"/>`)
   const head = n
-  rows.push(`<row r="${n++}" ht="${sec.cols.some(c => c.label.length > c.width) ? 34 : 24}" customHeight="1">${sec.cols.map((c, i) => str(`${colName(i)}${head}`, c.label, S.head)).join('')}</row>`)
-  if (!sec.rows.length) rows.push(across(n++, w, sec.empty ?? t('rep.empty'), styleOf(0, 'text'), 22, merges))
-  const kinds = sec.cols.map((c, i) => valueOf(c.type, sec.rows.map(r => r.cells[i])))
+  const headLines = sec.cols.reduce((a, c, i) => Math.max(a, linesOf(c.label, widths[i] / 1.08, 1)), 1)
+  rows.push(`<row r="${n++}" ht="${H.head + (headLines - 1) * LEADING}" customHeight="1">${sec.cols.map((c, i) => str(`${colName(i)}${head}`, c.label, aligns[i] === 'mid' ? S.head : S.headStart)).join('')}</row>`)
+  if (!sec.rows.length) rows.push(across(n++, w, sec.empty ?? t('rep.empty'), styleOf(0, 'mid'), H.team, merges))
   let plain = 0
   for (const r of sec.rows) {
     const look: 0 | 1 | 2 | 3 = r.total === 'all' ? 3 : r.total === 'team' ? 2 : (plain++ % 2 ? 1 : 0)
-    rows.push(`<row r="${n}">${r.cells.map((c, i) => cellXml(`${colName(i)}${n}`, c, kinds[i], look)).join('')}</row>`); n++
+    rows.push(`<row r="${n}" ht="${rowHeight(r, kinds, widths)}" customHeight="1">${r.cells.map((c, i) => cellXml(`${colName(i)}${n}`, c, kinds[i], look)).join('')}</row>`); n++
   }
-  const cols = sec.cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.max(c.width, 8)}" customWidth="1"/>`).join('')
+  const cols = widths.map((x, i) => `<col min="${i + 1}" max="${i + 1}" width="${x}" customWidth="1"/>`).join('')
   const pane = `<pane ySplit="${head}" topLeftCell="A${head + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${head + 1}" sqref="A${head + 1}"/>`
   const foot = `&amp;C&amp;8${xmlText(`${t('rep.page')} &P ${t('rep.pageOf')} &N`)}&amp;R&amp;8${xmlText(`${h.club} · ${h.title}`.replace(/&/g, '&&'))}&amp;L&amp;8${xmlText(whenText(h.generated_at))}`
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">`
     + '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
     + `<dimension ref="A1:${colName(w - 1)}${n - 1}"/><sheetViews><sheetView showGridLines="0" rightToLeft="1"${first ? ' tabSelected="1"' : ''} workbookViewId="0">${pane}</sheetView></sheetViews>`
-    + `<sheetFormatPr defaultRowHeight="18"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>`
+    + `<sheetFormatPr defaultRowHeight="22" customHeight="1"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>`
     + (merges.length ? `<mergeCells count="${merges.length}">${merges.map(x => `<mergeCell ref="${x}"/>`).join('')}</mergeCells>` : '')
     + '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.65" header="0.3" footer="0.3"/>'
     + `<pageSetup paperSize="9" orientation="${m.wide ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>`
@@ -118,17 +186,21 @@ function sheetXml(m: Model, sec: Section, first: boolean): Built {
 function explainXml(m: Model): string {
   const merges: string[] = [], rows: string[] = []
   let n = 1
-  rows.push(across(n++, 2, m.head.club, S.band, 30, merges))
-  rows.push(across(n++, 2, `${m.head.title} · ${t('rep.explainSheet')}`, S.title, 32, merges))
-  rows.push(across(n++, 2, t('rep.explainIntro'), S.summary, 48, merges))
-  rows.push(`<row r="${n++}" ht="8" customHeight="1"/>`)
+  const intro = t('rep.explainIntro')
+  rows.push(across(n++, 2, m.head.club, S.band, H.band, merges))
+  rows.push(across(n++, 2, `${m.head.title} · ${t('rep.explainSheet')}`, S.title, H.title, merges))
+  rows.push(across(n++, 2, intro, S.summary, H.summary + (linesOf(intro, 122 / 1.08) - 1) * LEADING, merges))
+  rows.push(`<row r="${n++}" ht="10" customHeight="1"/>`)
   const head = n
-  rows.push(`<row r="${n++}" ht="24" customHeight="1">${str(`A${head}`, t('rep.explainCol'), S.head)}${str(`B${head}`, t('rep.explainHow'), S.head)}</row>`)
-  for (const x of m.explains) { rows.push(`<row r="${n}">${str(`A${n}`, x.col, S.explainName)}${str(`B${n}`, x.text, S.explain)}</row>`); n++ }
+  rows.push(`<row r="${n++}" ht="${H.head}" customHeight="1">${str(`A${head}`, t('rep.explainCol'), S.headStart)}${str(`B${head}`, t('rep.explainHow'), S.headStart)}</row>`)
+  for (const x of m.explains) {
+    const lines = Math.max(linesOf(x.col, 26 / 1.08), linesOf(x.text, 96))
+    rows.push(`<row r="${n}" ht="${H.team + (lines - 1) * LEADING}" customHeight="1">${str(`A${n}`, x.col, S.explainName)}${str(`B${n}`, x.text, S.explain)}</row>`); n++
+  }
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${MAIN}" xmlns:r="${REL}">`
     + '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
     + `<dimension ref="A1:B${n - 1}"/><sheetViews><sheetView showGridLines="0" rightToLeft="1" workbookViewId="0"><pane ySplit="${head}" topLeftCell="A${head + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/></sheetView></sheetViews>`
-    + '<sheetFormatPr defaultRowHeight="18"/><cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="96" customWidth="1"/></cols>'
+    + '<sheetFormatPr defaultRowHeight="22" customHeight="1"/><cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="96" customWidth="1"/></cols>'
     + `<sheetData>${rows.join('')}</sheetData><mergeCells count="${merges.length}">${merges.map(x => `<mergeCell ref="${x}"/>`).join('')}</mergeCells>`
     + '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.65" header="0.3" footer="0.3"/>'
     + '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>'
