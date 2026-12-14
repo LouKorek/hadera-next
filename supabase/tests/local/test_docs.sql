@@ -177,6 +177,10 @@ begin
   -- a changed file waits to be read again; stop
   update public.files set modified_at = now() where id = f1;
   perform pg_temp.ok('a file changed since it was read is queued again', (select status from public.doc_queue() where file_id = f1) = 'queued');
+  -- (audit D11: three hangs of the same file version are three costly failures; such a file waits for an explicit retry.
+  --  The cap itself is tested in test_audit_engines.sql; here the retry's reset is done by hand to keep this story.)
+  perform pg_temp.ok('audit: after its 3rd costly failure the file is held for an explicit retry', (select status from public.doc_queue() where file_id = f2) = 'held');
+  update public.doc_reads set costly_fails = 0 where file_id = f2;
   v_res := public.doc_run_request('read', 1);
   v_run := (v_res->>'run_id')::uuid;
   perform pg_temp.ok('a new run takes the changed file and the failed one, and reads one at a time',
@@ -222,7 +226,7 @@ begin
     and pg_temp.try_as('authenticated', v_owner, 'select public.doc_run_start_system()') = 'DENIED');
   perform pg_temp.ok('the reader''s functions belong to the service role; the tick and the system run to nobody',
     has_function_privilege('service_role', 'public.doc_ticket_open(uuid)', 'execute')
-    and has_function_privilege('service_role', 'public.doc_read_fail(uuid,text,int)', 'execute')
+    and has_function_privilege('service_role', 'public.doc_read_fail(uuid,text,int,text,int,int)', 'execute')
     and not has_function_privilege('service_role', 'public.doc_tick()', 'execute')
     and not has_function_privilege('service_role', 'public.doc_run_start_system(text,int,uuid)', 'execute'));
   perform pg_temp.ok('the owner reads the reads but never a ticket',

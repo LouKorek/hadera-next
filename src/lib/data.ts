@@ -2,7 +2,7 @@
 // database, so the screen opens without network (or with a slow one) on what it last showed, with a line that says
 // from when. The rules of what is kept and when the copy is shown are in ./offline/cacheCore.ts.
 import { useSyncExternalStore } from 'react'
-import { readThrough, forgetUser, type ReadResult } from './offline/cacheCore'
+import { readThrough, forgetUser, syncAccess, type ReadResult } from './offline/cacheCore'
 import { readsKV } from './offline/idb'
 
 let user: string | null = null
@@ -19,6 +19,12 @@ export async function setCacheUser(id: string | null) {
   try { localStorage.setItem(LAST, id) } catch { /* storage blocked */ }
 }
 export const cacheUser = () => user
+
+/** A fresh fingerprint of the signed-in user's rights: when they changed, his kept reads go before anything is shown. */
+export async function checkAccess(fp: string): Promise<void> {
+  if (!user) return
+  try { await syncAccess(readsKV, user, fp) } catch { /* nothing kept */ }
+}
 
 /** Sign-out: the user's kept reads go. */
 export async function forgetCache(id: string | null) {

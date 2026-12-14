@@ -16,6 +16,8 @@ interface Run {
   id: string; kind: string; mode: 'sync' | 'check'; trigger: 'files' | 'clock' | 'person'; status: 'running' | 'ok' | 'partial' | 'failed' | 'not_set_up' | null
   started_at: string; finished_at: string | null; files_seen: number; files_new: number; files_changed: number; files_removed: number; files_uploaded: number
   duration_ms: number | null; error: string | null; error_code: string | null; graph_code: string | null
+  /** workbooks this run downloaded but could not read: shown once, as a warning */
+  sheets_unread?: number
 }
 interface Settings { host: string; site_path: string; library: string; folder: string; every_minutes: number; auto_read_per_day: number; auto: boolean; write?: boolean; workbook_edits?: 'review' | 'apply' }
 type WbState = 'new' | 'written' | 'locked' | 'edited' | 'damaged' | 'missing' | 'error'
@@ -40,6 +42,12 @@ function duration(ms: number | null): string {
   return s < 90 ? t('sync.sec', { n: s }) : t('sync.min', { n: Math.round(s / 60) })
 }
 function how(r: Run): string { return t(r.mode === 'check' ? 'sync.how.check' : r.trigger === 'files' ? 'sync.how.files' : r.trigger === 'clock' ? 'sync.how.clock' : 'sync.how.person') }
+/** A run that downloaded workbooks it could not read says so, once (they are not downloaded again until they change) */
+function Unread({ r }: { r: Run }) {
+  const n = r.sheets_unread ?? 0
+  return n > 0 ? <div className="mt-1 text-sm text-warn">{n === 1 ? t('sync.sheetsUnread.one') : t('sync.sheetsUnread.many', { n })}</div> : null
+}
+
 /** The badge of a run, and for a failed one the reason in words */
 function result(r: Run): [string, 'good' | 'warn' | 'bad' | 'info' | 'neutral', string | null] {
   if (r.status === null) return r.error ? [t('sync.res.unfinished'), 'warn', null] : r.finished_at ? [t('sync.res.done'), 'good', null] : [t('sync.res.unfinished'), 'warn', null]
@@ -385,6 +393,7 @@ export default function SyncPage() {
                 {why && <div className="mt-0.5 text-sm text-danger">{why}</div>}
                 {r.mode === 'sync' && <div className="mt-0.5 text-sm">{fill('sync.counts', { n: <span className="num">{num(r.files_new)}</span>, c: <span className="num">{num(r.files_changed)}</span>,
                   r: <span className="num">{num(r.files_removed)}</span>, s: <span className="num">{num(r.files_uploaded)}</span> })}</div>}
+                <Unread r={r} />
               </li>) })}
           </ul>
         ) : (
@@ -398,7 +407,7 @@ export default function SyncPage() {
                     <Td><span className="num">{counts ? num(r.files_new) : '–'}</span></Td><Td><span className="num">{counts ? num(r.files_changed) : '–'}</span></Td>
                     <Td><span className="num">{counts ? num(r.files_removed) : '–'}</span></Td><Td><span className="num">{counts ? num(r.files_uploaded) : '–'}</span></Td>
                     <Td><span className="num whitespace-nowrap">{duration(r.duration_ms)}</span></Td>
-                    <Td><Badge tone={tone}>{label}</Badge>{why && <div className="mt-1 text-sm text-danger">{why}</div>}</Td>
+                    <Td><Badge tone={tone}>{label}</Badge>{why && <div className="mt-1 text-sm text-danger">{why}</div>}<Unread r={r} /></Td>
                   </tr>) })}
               </tbody>
             </table>

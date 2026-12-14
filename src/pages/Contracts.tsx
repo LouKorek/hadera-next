@@ -18,9 +18,12 @@ export default function ContractsPage() {
   const [state, setState] = useState<Filter>('all')
   const [team, setTeam] = useState('')
   const [q, setQ] = useState('')
+  // the season's commitment and the count are the database's (contracts_summary, the same sums as the contracts report)
+  const [totals, setTotals] = useState<{ contracts: number; season_total_agorot: number } | null>(null)
   useEffect(() => {
     if (!season) return
     read(supabase.rpc('contracts_list', { p_season: season.id })).then(({ data }) => setRows((data as ContractRow[]) ?? []))
+    read(supabase.rpc('contracts_summary', { p_season: season.id })).then(({ data }) => setTotals((data as { totals: { contracts: number; season_total_agorot: number } } | null)?.totals ?? null))
   }, [season])
   const teams = useMemo(() => [...new Map((rows ?? []).filter(r => r.team_id).map(r => [r.team_id!, r.team_name!])).entries()], [rows])
   const shown = useMemo(() => {
@@ -29,7 +32,6 @@ export default function ContractsPage() {
   }, [rows, state, team, q])
   if (!rows) return <Spinner />
   const n = (s: CState) => rows.filter(r => r.state === s).length
-  const commit = rows.reduce((a, r) => a + (r.season_total_agorot ?? 0), 0)
   return (
     <div>
       <PageHeader eyebrow={season ? t('app.season', { s: season.label }) : undefined} title={t('contracts.title')} description={t('contracts.desc')}
@@ -37,7 +39,7 @@ export default function ContractsPage() {
       {rows.length === 0 ? <Card><Empty icon={<FileSignature size={20} />} title={t('contracts.empty')}>{t('contracts.emptyHint')}</Empty></Card> : (
         <>
           <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat accent label={t('contracts.commit')} value={<bdi className="num">{nis(commit)}</bdi>} sub={`${rows.length} ${t('contracts.count')}`} />
+            <Stat accent label={t('contracts.commit')} value={<bdi className="num">{totals ? nis(totals.season_total_agorot) : '–'}</bdi>} sub={`${totals ? totals.contracts : rows.length} ${t('contracts.count')}`} />
             <Stat label={t('contracts.noDoc')} value={<span className="num">{rows.filter(r => r.documents === 0).length}</span>} />
             <Stat label={t('contracts.ending90')} value={<span className="num">{n('ending')}</span>} />
             <Stat label={t('contracts.disagree')} value={<span className="num">{rows.filter(r => r.disagreements > 0).length}</span>} />

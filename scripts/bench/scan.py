@@ -432,6 +432,33 @@ def report(name, f):
                 'totals': {'total': len(rows), 'by_kind': {k: sum(1 for r in rows if r['kind'] == k) for k in {r['kind'] for r in rows}},
                            'by_severity': {v: sum(1 for r in rows if r['severity'] == v) for v in ('high', 'medium', 'low') if any(r['severity'] == v for r in rows)}}}
     raise KeyError(name)
+def payments_summary(body):
+    # the stand-in of payments_summary: the same figures as the reports above (paid_vs_due per player, liabilities per month)
+    ids = body.get('p_players'); keep = (lambda p: p['player_id'] in ids) if ids is not None else (lambda p: True)
+    pv = report('paid_vs_due', {}); li = report('liabilities', {})
+    names = {p['full_name'] for p in PAY if keep(p)}
+    rows = [r for r in pv['rows'] if r['player'] in names]
+    sel = [p for p in PAY if keep(p)]
+    st = []
+    for p in sel:
+        pool = sum(m['paid'] or 0 for m in p['months']); cum = 0
+        for m in sorted(p['months'], key=lambda m: m['month']):
+            d = m['due'] or 0; o = d - min(d, max(0, pool - cum)); cum += d
+            st.append((p['team_name'], m['month'], d, m['paid'] or 0, o))
+    mo = {m['month']: m for m in li['months']}
+    months = [{'month': k, 'due': sum(x[2] for x in st if x[1] == k), 'paid': sum(x[3] for x in st if x[1] == k), 'open': sum(x[4] for x in st if x[1] == k),
+               'due_on': mo[k]['due_on'], 'past': mo[k]['past']} for k in sorted({x[1] for x in st})]
+    teams = [{'team': t, 'cells': {m['month']: {'due': sum(x[2] for x in st if x[0] == t and x[1] == m['month']), 'paid': 0, 'open': 0} for m in months},
+              'due': sum(x[2] for x in st if x[0] == t), 'paid': sum(x[3] for x in st if x[0] == t), 'open': sum(x[4] for x in st if x[0] == t)} for t in sorted({x[0] for x in st}, key=lambda n: n or '')]
+    nxt = sorted({m['due_on'] for p in sel for m in p['months'] if (m['due'] or 0) > 0 and m['due_on'] and m['due_on'] >= TODAY})
+    tot = {'players': len(rows), 'season_due_agorot': sum(r['season_due_agorot'] for r in rows), 'due_to_date_agorot': sum(r['due_to_date_agorot'] for r in rows),
+           'paid_agorot': sum(r['paid_agorot'] for r in rows), 'balance_agorot': sum(r['balance_agorot'] for r in rows), 'open_agorot': sum(max(r['balance_agorot'], 0) for r in rows),
+           'owing': sum(1 for r in rows if r['balance_agorot'] > 0), 'remaining_agorot': sum(max(0, r['season_due_agorot'] - r['paid_agorot']) for r in rows),
+           'monthly_agorot': sum(p['monthly_agorot'] or 0 for p in sel), 'due': sum(x[2] for x in st), 'paid': sum(x[3] for x in st), 'open': sum(x[4] for x in st),
+           'open_past': sum(m['open'] for m in months if m['past'])}
+    return {'today': TODAY, 'season_id': S, 'team_id': None, 'team': None, 'totals': tot, 'months': months, 'teams': teams,
+            'next': {'on': nxt[0], 'total': sum(m['due'] or 0 for p in sel for m in p['months'] if m['due_on'] == nxt[0] and (m['due'] or 0) > 0)} if nxt else None}
+
 def report_empty(name, f):
     r = report(name, f)
     for k in ('rows', 'no_contract', 'signed_no_file', 'minor_unsigned', 'teams', 'months', 'forecast'):
@@ -521,6 +548,10 @@ async def answer(route):
         if name in ('rpc/report_run', 'rpc/report_export'):
             body = json.loads(req.post_data or '{}')
             out = (report_empty if BENCH['variant'] == 'empty' else report)(body.get('p_report'), body.get('p_filters') or {})
+        if name == 'rpc/payments_summary':
+            out = payments_summary(json.loads(req.post_data or '{}'))
+        if name == 'rpc/contracts_summary':
+            out = {'totals': report('contracts', {})['totals'], 'today': TODAY}
         if name == 'rpc/clauses_list':
             arg = json.loads(req.post_data or '{}').get('p_contract')
             if arg: out = [k for k in out if k['contract_id'] == arg]

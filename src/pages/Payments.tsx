@@ -8,7 +8,7 @@ import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Button, Card, DateInput, DeleteButton, Empty, Field, Input, Modal, PageHeader, PHONE, ScrollX, SearchInput, Segmented, Select, Spinner, Stat, Td, Th, cx, useMedia } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { BalanceBadge, MonthLabel, MonthStrip, PayCell, StateIcon } from '../components/PayCell'
-import { balance, cellOf, cellState, differs, monthText, monthTotals, payStats, seasonMonths, STATE_TONE, stateLabel, todayIso, TONE_CLS, type CellState, type PayMonth, type PayRow } from '../lib/payments'
+import { balance, cellOf, cellState, differs, monthText, seasonMonths, STATE_TONE, stateLabel, sumMonth, todayIso, TONE_CLS, type CellState, type PayMonth, type PayRow, type PaySummary } from '../lib/payments'
 import { date, money, t, tErr } from '../i18n'
 
 type Filter = 'all' | 'owed' | 'over' | 'settled'
@@ -113,6 +113,7 @@ export default function PaymentsPage() {
   const phone = useMedia(PHONE)
   const [params] = useSearchParams()
   const [rows, setRows] = useState<PayRow[] | null>(null)
+  const [sum, setSum] = useState<PaySummary | null>(null)
   const [q, setQ] = useState('')
   const [team, setTeam] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -120,7 +121,6 @@ export default function PaymentsPage() {
   const [building, setBuilding] = useState(false)
   const [built, setBuilt] = useState<number | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const today = todayIso()
   const load = useCallback(async () => {
     if (!season) { setRows([]); return }
     const { data, error } = await read(supabase.rpc('payments_table', { p_season: season.id }))
@@ -139,8 +139,22 @@ export default function PaymentsPage() {
   }, [rows, team, q])
   const shown = useMemo(() => base.filter(r => fits(r, filter)), [base, filter])
   const months = useMemo(() => seasonMonths(rows ?? []), [rows])
-  const totals = useMemo(() => monthTotals(shown, months), [shown, months])
-  const st = useMemo(() => payStats(shown), [shown])
+  // the totals are the database's (payments_summary): of everyone shown, or of exactly the players the filters leave
+  const filtered = !!team || !!q.trim() || filter !== 'all'
+  const ids = useMemo(() => (filtered ? shown.map(r => r.player_id) : null), [filtered, shown])
+  const idsKey = ids ? ids.join(',') : ''
+  useEffect(() => {
+    if (!season || !rows) return
+    let live = true
+    const go = () => (ids ? supabase.rpc('payments_summary', { p_season: season.id, p_players: ids }) : read(supabase.rpc('payments_summary', { p_season: season.id })))
+      .then(({ data, error }) => { if (live) setSum(error ? null : (data as PaySummary)) })
+    const timer = setTimeout(go, ids ? 250 : 0)
+    return () => { live = false; clearTimeout(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [season, rows, idsKey])
+  // the state of a cell is judged by the database's today (the club's date)
+  const today = sum?.today ?? todayIso()
+  const st = sum?.totals ?? null
 
   async function rebuild() {
     setErr(null); setBuilt(null); setBuilding(true)
@@ -154,8 +168,7 @@ export default function PaymentsPage() {
   if (!rows) return <Spinner />
   const sel = open ? rows.find(r => r.player_id === open.player) : null
   const count = (f: Filter) => base.filter(r => fits(r, f)).length
-  const sumMonthly = shown.reduce((a, r) => a + (r.monthly_agorot ?? 0), 0)
-  const sumBalance = shown.reduce((a, r) => a + balance(r), 0)
+  const M = (agorot: number | undefined | null) => (agorot == null ? '–' : money(agorot))
   return (
     <div>
       <PageHeader eyebrow={season ? t('app.season', { s: season.label }) : undefined} title={t('nav.payments')} description={t('pay.desc')}
@@ -165,10 +178,10 @@ export default function PaymentsPage() {
       {months.length === 0 ? <Card><Empty icon={<Banknote size={20} />} title={t('pay.empty')}>{t('pay.emptyHint')}</Empty></Card> : (
         <>
           <div data-tour="pay-stats" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label={t('pay.stat.season')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{money(st.season)}</bdi>} />
-            <Stat label={t('pay.stat.due')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{money(st.dueToDate)}</bdi>} />
-            <Stat label={t('pay.stat.paid')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{money(st.paid)}</bdi>} />
-            <Stat accent={st.open > 0} label={t('pay.stat.open')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{money(st.open)}</bdi>} sub={<><span className="num">{st.owing}</span> {t('pay.players')}</>} />
+            <Stat label={t('pay.stat.season')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{M(st?.season_due_agorot)}</bdi>} />
+            <Stat label={t('pay.stat.due')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{M(st?.due_to_date_agorot)}</bdi>} />
+            <Stat label={t('pay.stat.paid')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{M(st?.paid_agorot)}</bdi>} />
+            <Stat accent={(st?.open_agorot ?? 0) > 0} label={t('pay.stat.open')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{M(st?.open_agorot)}</bdi>} sub={<><span className="num">{st ? st.owing : '–'}</span> {t('pay.players')}</>} />
           </div>
           <div data-tour="pay-filters" className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center">
             <Segmented value={filter} onChange={setFilter} options={(['all', 'owed', 'over', 'settled'] as Filter[]).map(f => ({ value: f, label: t(`pay.f.${f}`), count: count(f) }))} />
@@ -224,15 +237,14 @@ export default function PaymentsPage() {
                   <tfoot>
                     <tr className="font-bold">
                       <Td className="sticky start-0 z-10 bg-paper">{t('pay.total')}</Td>
-                      <Td className="bg-paper"><bdi className="num whitespace-nowrap">{money(sumMonthly)}</bdi></Td>
-                      <Td className="bg-paper"><bdi className="num whitespace-nowrap">{money(st.paid)}</bdi></Td>
-                      <Td className="bg-paper"><bdi className="num whitespace-nowrap">{money(sumBalance)}</bdi></Td>
-                      {totals.map(x => (
-                        <td key={x.month} className="bg-paper px-2 py-2 leading-tight">
-                          <bdi className="num block whitespace-nowrap text-[13.5px]">{money(x.paid)}</bdi>
-                          <span className="block whitespace-nowrap text-[11.5px] font-medium text-muted">{t('pay.of')} <bdi className="num">{money(x.due)}</bdi></span>
-                        </td>
-                      ))}
+                      <Td className="bg-paper"><bdi className="num whitespace-nowrap">{M(st?.monthly_agorot)}</bdi></Td>
+                      <Td className="bg-paper"><bdi className="num whitespace-nowrap">{M(st?.paid_agorot)}</bdi></Td>
+                      <Td className="bg-paper"><bdi className="num whitespace-nowrap">{M(st?.balance_agorot)}</bdi></Td>
+                      {months.map(mo => { const x = sumMonth(sum, mo); return (
+                        <td key={mo} className="bg-paper px-2 py-2 leading-tight">
+                          <bdi className="num block whitespace-nowrap text-[13.5px]">{M(sum ? x?.paid ?? 0 : null)}</bdi>
+                          <span className="block whitespace-nowrap text-[11.5px] font-medium text-muted">{t('pay.of')} <bdi className="num">{M(sum ? x?.due ?? 0 : null)}</bdi></span>
+                        </td>) })}
                     </tr>
                   </tfoot>
                 </table>

@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, PROFILE_COLS, type Profile, type Project, type Season } from './supabase'
-import { read, setCacheUser, forgetCache } from './data'
+import { read, setCacheUser, forgetCache, checkAccess } from './data'
+import { accessFingerprint } from './offline/cacheCore'
+import { pushLeave, pushSettle } from './push'
 import { forgetOutbox, pendingCount } from './outbox'
 import { t } from '../i18n'
 
@@ -43,6 +45,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(s)
     if (!s) { setProfile(null); setProject(null); setSeasons([]); setAccess({}); setLoading(false); return }
     await setCacheUser(s.user.id)
+    if (navigator.onLine !== false) {
+      // the user's rights, fresh: if they changed since his reads were kept (a right or a team taken away), the kept
+      // reads go before anything is shown; and a push subscription left on the device by a sign-out without network goes
+      const [fp, fa] = await Promise.all([supabase.from('profiles').select('role, team_ids, department_ids').eq('id', s.user.id).maybeSingle(), supabase.rpc('my_access')])
+      if (!fp.error && !fa.error && fp.data) await checkAccess(accessFingerprint(fp.data as Profile, fa.data as Record<string, number> | null))
+      void pushSettle(s.user.id)
+    }
     const { data: p } = await read(supabase.from('profiles').select(PROFILE_COLS).eq('id', s.user.id).maybeSingle())
     const me = p as Profile | null
     setProfile(me)
@@ -94,6 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const id = session?.user.id ?? null
       await forgetOutbox(id)
       await forgetCache(id)
+      // this device stops getting the user's pushes, while the session still lets it say so (a short wait at most)
+      await pushLeave(id)
       await supabase.auth.signOut()
     },
   }

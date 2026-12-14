@@ -78,7 +78,7 @@ export function dollars(micro: number | null | undefined): string {
 }
 
 // ───────── reading ─────────
-export type ReadStatus = 'queued' | 'reading' | 'done' | 'failed'
+export type ReadStatus = 'queued' | 'reading' | 'done' | 'failed' | 'held'   // held: 3 costly failures of this file version, waits for a retry
 export interface Signatures { player?: boolean | null; parents?: boolean | null; club?: boolean | null; budget_control?: boolean | null }
 export interface PayLine { season?: string | null; monthly?: number | null; months?: number | null; total?: number | null; kind?: string | null }
 export interface Facts { doc_kind?: string | null; starts_on?: string | null; ends_on?: string | null; pay?: PayLine[] | null; signatures?: Signatures | null; is_minor?: boolean | null }

@@ -46,7 +46,7 @@ begin
   perform pg_temp.as_user(v_owner);
   v_res := public.import_sheet_rows('x.xls', '[{"sheet":"s","kind":"roster","key":"000000018","roster":{"full_name":"דוגמה ראשון","id_number":"000000018","team":"נוער"},"data":{"monthly":1}},{"sheet":"s","kind":"staff_pay","key":"a b","roster":null,"data":{"role":"מאמן"}}]');
   perform pg_temp.ok('an admin loads a file: rows kept, players found', (v_res->>'rows')::int = 2
-    and (select player_id from public.sheet_rows where row_key = '000000018') = v_a and (select count(*) from public.players) = 2);
+    and (select player_id from public.sheet_rows where row_key = public.sheet_row_key(v_proj, '000000018')) = v_a and (select count(*) from public.players) = 2);
   perform pg_temp.as_user(v_coach);
   set local role authenticated;
   select count(*) into v_n from public.sheet_rows;

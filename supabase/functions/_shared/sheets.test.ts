@@ -12,12 +12,13 @@ const p = parseWorkbook({
   ],
   'שחקנים ': [[], ['כותרת'], [], [],
     ['בנק', 'סניף', 'חשבון', 'שם בעל החשבון', 'קבוצה', 'שם פרטי', 'שם משפחה', 'תז', 'סה"כ עלות לעונה', 'עלות שכר חודשי', 'אוגוסט', 'ספטמבר'],
-    ['', '', '', '', 'נוער', 'ראשון', 'דוגמה', '012345678', 15000, 1500, 1500, 1500]],
+    ['', '', '', '', 'נוער', 'ראשון', 'דוגמה', '012345678', 15000, 1500, 1500, 1500],
+    ['10', '123', '456789', 'הורה דוגמה', 'נוער', 'שלישי', 'דוגמה', '000000018', 9000, 900, 900, '']],
   'משכורות': [['קבוצה', 'שם פרטי', 'שם משפחה', 'תפקיד', 'עלות שכר לחודש', 'יולי 2026-27', 'ינואר 2026-27', 'הערות ספטמבר'], ['נוער', 'מאמן', 'לדוגמה', 'מאמן', 4000, 4000, 4000, 'חצי חודש']],
   'סיכום': [['קבוצה', 'מספר כרטיסי שחקן', 'התאמות לשכר'], ['נוער', 30, 12]],
 }, teams, 2026)
 const r = p.rows
-ok('three kinds of sheets are read, the summary is skipped', r.length === 4 && p.skipped.length === 1 && p.skipped[0].sheet === 'סיכום')
+ok('three kinds of sheets are read, the summary is skipped', r.length === 5 && p.skipped.length === 1 && p.skipped[0].sheet === 'סיכום')
 ok('the total line is not a player', !r.some(x => /סה/.test(String(x.data.full_name))))
 ok('identity number is padded to nine digits and is the row key', r[0].key === '012345678' && r[0].roster?.id_number === '012345678')
 ok('an Excel date number becomes a date', r[0].roster?.birth_date === '2009-03-03')
@@ -28,6 +29,9 @@ ok('years at club only when a whole number; the text stays in the row', r[0].ros
 ok('a loose contract date is kept as written, a date number is read', r[0].data.end === '6/2028' && r[1].data.end === '2027-06-30')
 ok('pay sheet: first and last name joined, months dated by the season', r[2].kind === 'player_pay' && r[2].data.full_name === 'ראשון דוגמה' && JSON.stringify(r[2].data.paid) === '{"2026-08":1500,"2026-09":1500}')
 ok('pay sheet matches the squad sheet by identity number', r[2].key === r[0].key)
-ok('staff: no player is made; January belongs to the next year; a month note is kept', r[3].kind === 'staff_pay' && r[3].roster === null && JSON.stringify(r[3].data.paid) === '{"2026-07":4000,"2027-01":4000}' && (r[3].data.month_notes as Record<string, string>)['2026-09'] === 'חצי חודש')
+ok('staff: no player is made; January belongs to the next year; a month note is kept', r[4].kind === 'staff_pay' && r[4].roster === null && JSON.stringify(r[4].data.paid) === '{"2026-07":4000,"2027-01":4000}' && (r[4].data.month_notes as Record<string, string>)['2026-09'] === 'חצי חודש')
+ok('private details never leave the parser in a row\'s data: no identity number, no bank details, no unmapped column (audit B6)',
+  r.every(x => !['id_number', 'bank', 'branch', 'account', 'account_holder', 'other'].some(k => k in x.data)) && !JSON.stringify(r.map(x => x.data)).includes('456789')
+  && !JSON.stringify(r.map(x => x.data)).includes('הורה דוגמה') && r[3].roster?.id_number === '000000018')
 ok('name key ignores word order', nameKey('דוגמה ראשון') === nameKey('ראשון דוגמה'))
 if (fails) process.exit(1)

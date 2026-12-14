@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth'
 import { Alert, Card, Empty, PageHeader, ScrollX, Spinner, Stat, Td, Th, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { MonthLabel } from '../components/PayCell'
-import { cellOf, dueDateOf, monthTotals, payStats, seasonMonths, todayIso, type MonthTotal, type PayRow } from '../lib/payments'
+import { type PaySummary, type SumMonth } from '../lib/payments'
 import { date, money, t, tErr } from '../i18n'
 
 /** One bar of the chart: its length is the share of the largest figure, its number stands beside it. */
@@ -24,38 +24,25 @@ function Bar({ value, max, cls, label }: { value: number; max: number; cls: stri
 
 export default function LiabilitiesPage() {
   const { season } = useAuth()
-  const [rows, setRows] = useState<PayRow[] | null>(null)
+  // every figure of this screen is the database's (payments_summary: the same computation as the liabilities report)
+  const [sum, setSum] = useState<PaySummary | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const today = todayIso()
   useEffect(() => {
-    if (!season) { setRows([]); return }
-    read(supabase.rpc('payments_table', { p_season: season.id })).then(({ data, error }) => { if (error) setErr(tErr(error)); setRows((data as PayRow[]) ?? []) })
+    if (!season) { setSum(null); return }
+    read(supabase.rpc('payments_summary', { p_season: season.id })).then(({ data, error }) => { if (error) setErr(tErr(error)); setSum((data as PaySummary) ?? null) })
   }, [season])
-  const months = useMemo(() => seasonMonths(rows ?? []), [rows])
-  const totals = useMemo(() => monthTotals(rows ?? [], months), [rows, months])
-  const st = useMemo(() => payStats(rows ?? []), [rows])
-  // the next date on which pay falls due, and all that falls due on it
-  const next = useMemo(() => {
-    const on = new Map<string, number>()
-    for (const r of rows ?? []) for (const m of r.months ?? []) if ((m.due ?? 0) > 0 && m.due_on && m.due_on >= today) on.set(m.due_on, (on.get(m.due_on) ?? 0) + (m.due ?? 0))
-    const d = [...on.keys()].sort()[0]
-    return d ? { on: d, total: on.get(d)! } : null
-  }, [rows, today])
-  const teams = useMemo(() => {
-    const map = new Map<string, number[]>()
-    for (const r of rows ?? []) {
-      const k = r.team_name ?? ''
-      const line = map.get(k) ?? months.map(() => 0)
-      months.forEach((mo, i) => { line[i] += cellOf(r, mo)?.due ?? 0 })
-      map.set(k, line)
-    }
-    return [...map.entries()].filter(([, l]) => l.some(x => x > 0)).sort(([a], [b]) => (a ? a : '￿').localeCompare(b ? b : '￿', 'he'))
-  }, [rows, months])
+  const totals: SumMonth[] = useMemo(() => (sum?.months ?? []).map(m => ({ ...m, month: m.month.slice(0, 10) })), [sum])
+  const months = useMemo(() => totals.map(x => x.month), [totals])
+  const st = sum?.totals
+  const next = sum?.next ?? null
+  // per team, the due of each month as the database summed it (the teams with something due), in name order
+  const teams = useMemo(() => (sum?.teams ?? []).filter(tm => tm.due > 0)
+    .map(tm => [tm.team ?? '', months.map(mo => Object.entries(tm.cells).find(([k]) => k.slice(0, 10) === mo)?.[1].due ?? 0), tm.due] as [string, number[], number])
+    .sort(([a], [b]) => (a ? a : '￿').localeCompare(b ? b : '￿', 'he')), [sum, months])
 
-  if (!rows) return <Spinner />
-  const past = (x: MonthTotal) => dueDateOf(x) < today
+  if (!sum && !err) return <Spinner />
+  const past = (x: SumMonth) => x.past
   const max = Math.max(0, ...totals.map(x => Math.max(x.due, x.paid)))
-  const sum = (k: 'due' | 'paid' | 'open') => totals.reduce((a, x) => a + x[k], 0)
   return (
     <div>
       <PageHeader eyebrow={season ? t('app.season', { s: season.label }) : undefined} title={t('nav.forecast')} description={t('liab.desc')}
@@ -64,8 +51,8 @@ export default function LiabilitiesPage() {
       {months.length === 0 ? <Card><Empty icon={<TrendingUp size={20} />} title={t('pay.empty')}>{t('pay.emptyHint')}</Empty></Card> : (
         <>
           <div data-tour="liab-stats" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <Stat label={t('liab.remaining')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{money(st.remaining)}</bdi>} />
-            <Stat accent={st.open > 0} label={t('liab.overdue')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{money(st.open)}</bdi>} sub={<><span className="num">{st.owing}</span> {t('pay.players')}</>} />
+            <Stat label={t('liab.remaining')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{money(st?.remaining_agorot ?? 0)}</bdi>} />
+            <Stat accent={(st?.open_agorot ?? 0) > 0} label={t('liab.overdue')} value={<bdi className="num whitespace-nowrap text-[22px] sm:text-[34px]">{money(st?.open_agorot ?? 0)}</bdi>} sub={<><span className="num">{st?.owing ?? 0}</span> {t('pay.players')}</>} />
             <div className="col-span-2 lg:col-span-1">
               <Stat label={t('liab.next')} value={next ? <span className="num">{date(next.on)}</span> : t('liab.nextNone')}
                 sub={next ? <>{t('liab.nextSub')} <bdi className="num font-semibold">{money(next.total)}</bdi></> : undefined} />
@@ -114,7 +101,7 @@ export default function LiabilitiesPage() {
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot><tr className="bg-paper font-bold"><Td>{t('liab.total')}</Td><Td><bdi className="num whitespace-nowrap">{money(sum('due'))}</bdi></Td><Td><bdi className="num whitespace-nowrap">{money(sum('paid'))}</bdi></Td><Td><bdi className="num whitespace-nowrap">{money(sum('open'))}</bdi></Td></tr></tfoot>
+                  <tfoot><tr className="bg-paper font-bold"><Td>{t('liab.total')}</Td><Td><bdi className="num whitespace-nowrap">{money(st?.due ?? 0)}</bdi></Td><Td><bdi className="num whitespace-nowrap">{money(st?.paid ?? 0)}</bdi></Td><Td><bdi className="num whitespace-nowrap">{money(st?.open ?? 0)}</bdi></Td></tr></tfoot>
                 </table>
               </ScrollX>
               <p className="border-t border-line px-4 py-3 text-[13px] leading-relaxed text-muted">{t('liab.openHint')}</p>
@@ -130,19 +117,19 @@ export default function LiabilitiesPage() {
               <table className="w-full text-[14.5px]">
                 <thead><tr className="border-y border-line-2 bg-paper/70"><Th>{t('liab.team')}</Th>{months.map(mo => <Th key={mo}><MonthLabel month={mo} /></Th>)}<Th>{t('liab.total')}</Th></tr></thead>
                 <tbody>
-                  {teams.map(([name, line]) => (
+                  {teams.map(([name, line, due]) => (
                     <tr key={name || '-'} className="border-b border-line">
                       <Td className="whitespace-nowrap font-bold">{name || t('liab.noTeam')}</Td>
                       {line.map((v, i) => <Td key={months[i]}><bdi className={cx('num whitespace-nowrap', !v && 'text-faint')}>{v ? money(v) : '–'}</bdi></Td>)}
-                      <Td><bdi className="num whitespace-nowrap font-bold">{money(line.reduce((a, v) => a + v, 0))}</bdi></Td>
+                      <Td><bdi className="num whitespace-nowrap font-bold">{money(due)}</bdi></Td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr className="bg-paper font-bold">
                     <Td>{t('liab.total')}</Td>
-                    {months.map((mo, i) => <Td key={mo}><bdi className="num whitespace-nowrap">{money(teams.reduce((a, [, l]) => a + l[i], 0))}</bdi></Td>)}
-                    <Td><bdi className="num whitespace-nowrap">{money(teams.reduce((a, [, l]) => a + l.reduce((b, v) => b + v, 0), 0))}</bdi></Td>
+                    {totals.map(x => <Td key={x.month}><bdi className="num whitespace-nowrap">{money(x.due)}</bdi></Td>)}
+                    <Td><bdi className="num whitespace-nowrap">{money(st?.due ?? 0)}</bdi></Td>
                   </tr>
                 </tfoot>
               </table>

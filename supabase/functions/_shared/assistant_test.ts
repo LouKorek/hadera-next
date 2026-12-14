@@ -1,6 +1,6 @@
 // Run: deno test supabase/functions/_shared/assistant_test.ts   (a stubbed fetch and a stubbed database; invented values only)
 import {
-  API, API_VERSION, CAPS, KINDS, ModelError, NOTIFY_CODES, RULES, TOOLS, billable, buildBlock, buildSystem, callAnthropic, classifyError, cleanAnswer,
+  API, API_VERSION, CAPS, KINDS, ModelError, NOTIFY_CODES, RULES, TOOLS, billable, buildBlock, buildSystem, callAnthropic, classifyError, cleanAnswer, cleanBlock, cleanText,
   refusalForModel, resultForModel, runTurn, schemaText, trimHistory, type Context, type Deps, type Result, type SchemaInfo,
 } from './assistant.ts'
 import { MANUAL } from './manual.ts'
@@ -157,6 +157,23 @@ Deno.test('links only for players seen in the data; identity and phone numbers b
   const out = cleanAnswer(`[דוגמה ראשון](player:${P1}) ו-[מומצא](player:${P2}) · ת"ז 012345678 · 050-1234567 · ₪ 150,000,000`, seen)
   assert(out.includes(`[דוגמה ראשון](player:${P1})`) && out.includes('ו-מומצא') && !out.includes(P2), 'links')
   assert(!out.includes('012345678') && !out.includes('050-1234567') && out.includes('₪ 150,000,000'), 'blanked and kept')
+})
+// the same table as supabase/tests/local/test_audit_private.sql (the database's doc_clean_text): both must agree
+const CLEAN_CASES: [string, string][] = [["054 712 3456", "•••"], ["123-456-789", "•••"], ["12 345 678 9", "•••"], ["054-7123456", "•••"], ["+972 54 712 3456", "•••"], ["03-1234567", "•••"], ["ת\"ז 012345678", "ת\"ז •••"], ["חשבון 12-345-678901", "חשבון •••"], ["טלפון ההורה: 052-123-4567 בערב", "טלפון ההורה: ••• בערב"], ["ת.ז. 0 1 2 3 4 5 6 7 8", "ת.ז. •••"], ["1500000", "•••"], ["1,500,000 ₪", "1,500,000 ₪"], ["₪ 1 500 000", "₪ 1 500 000"], ["1 500 000 ש\"ח", "1 500 000 ש\"ח"], ["150,000", "150,000"], ["15000 ₪", "15000 ₪"], ["2,500 ש״ח לחודש", "2,500 ש״ח לחודש"], ["12.05.2026", "12.05.2026"], ["2026-09-01", "2026-09-01"], ["1.9.2026 054-7123456", "1.9.2026 •••"], ["12-05-2026", "12-05-2026"], ["עונות 2026-2027", "עונות 2026-2027"], ["ב2026-2027", "ב2026-2027"], ["2026/27", "2026/27"], ["50%", "50%"], ["12.5% מהתמורה", "12.5% מהתמורה"], ["1,800 דקות", "1,800 דקות"], ["סעיף 5.3.1", "סעיף 5.3.1"], ["סעיפים 4-7", "סעיפים 4-7"], ["שנת 2026 12 חודשים", "שנת 2026 12 חודשים"], ["מספר רישום 900001", "מספר רישום 900001"], ["8f1e2c3d-1234-5678-9abc-def012345678", "8f1e2c3d-1234-5678-9abc-def012345678"]]
+Deno.test('cleanText: numbers with spaces or dashes blanked; sums, dates, years, percents, minutes, sections and ids kept (audit B7)', () => {
+  const bad = CLEAN_CASES.filter(([s, want]) => cleanText(s) !== want).map(([s]) => `${s} -> ${cleanText(s)}`)
+  assert(CLEAN_CASES.length >= 25 && bad.length === 0, bad.join('; '))
+  assert(cleanAnswer('אבא 054 712 3456, ת"ז 12-345-678-9, נחתם 12.05.2026', new Set()) === 'אבא •••, ת"ז •••, נחתם 12.05.2026', 'answer')
+})
+Deno.test('display blocks: every text cell, label and title is cleaned; numbers and player ids are not (audit B7)', () => {
+  const t = cleanBlock({ kind: 'table', title: 'טלפונים 054-7123456', columns: [{ key: 'a', label: 'ת"ז 012345678', unit: 'text' }, { key: 'b', label: 'סכום', unit: 'agorot' }],
+    rows: [['אבא 054 712 3456', 1500000], ['12-345-678-9', 250000]], player_ids: ['8f1e2c3d-1234-5678-9abc-def012345678', null], link_col: 0, cut: false })
+  assert(t.kind === 'table' && t.title === 'טלפונים •••' && t.columns[0].label === 'ת"ז •••' && t.rows[0][0] === 'אבא •••' && t.rows[1][0] === '•••'
+    && t.rows[0][1] === 1500000 && t.player_ids?.[0] === '8f1e2c3d-1234-5678-9abc-def012345678', JSON.stringify(t))
+  const s = cleanBlock({ kind: 'stat', title: 'x', items: [{ label: 'טל 03-1234567', value: '054 712 3456', unit: 'text' }, { label: 'n', value: 9876543, unit: 'number' }] })
+  assert(s.kind === 'stat' && s.items[0].label === 'טל •••' && s.items[0].value === '•••' && s.items[1].value === 9876543, JSON.stringify(s))
+  const b = cleanBlock({ kind: 'bar', title: 't', unit: 'number', items: [{ label: '123-456-789', value: 3, player_id: null }] })
+  assert(b.kind === 'bar' && b.items[0].label === '•••' && b.items[0].value === 3, JSON.stringify(b))
 })
 Deno.test('a large result is cut to what the model may read, and says so', () => {
   const big: Result = { columns: ['a'], rows: Array.from({ length: 200 }, (_, i) => ['x'.repeat(200) + i]), row_count: 200, cut: true }

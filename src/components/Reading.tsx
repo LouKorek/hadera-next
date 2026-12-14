@@ -128,9 +128,19 @@ function Summary({ f, decides }: { f: Facts; decides: boolean }) {
 }
 
 /** One file's reading: its state, pages and cost, the error of a failed one, and what was read from a read one. */
-export function FileReading({ r }: { r: QueueRow }) {
+export function FileReading({ r, admin = false, onChanged }: { r: QueueRow; admin?: boolean; onChanged?: () => Promise<void> }) {
   const wait = retrying(r)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  // a file whose reading failed three times (paid each time) is read again only when a person asks
+  async function retry() {
+    setBusy(true); setErr(null)
+    const { error } = await supabase.rpc('doc_read_retry', { p_file: r.file_id })
+    setBusy(false)
+    if (error) setErr(tErr(error)); else await onChanged?.()
+  }
   const st: [Key, 'good' | 'info' | 'warn' | 'bad' | 'neutral'] = r.status === 'done' ? ['read.st.done', 'good'] : r.status === 'failed' ? ['read.st.failed', 'bad']
+    : r.status === 'held' ? ['read.st.held', 'warn']
     : r.status === 'reading' ? ['read.st.reading', 'info'] : wait ? ['read.st.retry', 'warn'] : ['read.st.queued', 'neutral']
   return (
     <div className="mt-1">
@@ -140,6 +150,14 @@ export function FileReading({ r }: { r: QueueRow }) {
         {r.status === 'done' && r.cost_micro != null && <bdi dir="ltr" className="num">{dollars(r.cost_micro)}</bdi>}
       </div>
       {r.status === 'failed' && <p className="mt-1 text-sm text-danger">{readError(r.error)}</p>}
+      {r.status === 'held' && (
+        <div className="mt-1 text-sm">
+          <p className="text-danger">{readError(r.error)}</p>
+          <p className="mt-0.5 text-muted">{t('read.held')}</p>
+          {admin && <Button size="sm" className="mt-1.5" loading={busy} onClick={retry}>{t('read.retryOne')}</Button>}
+          {err && <p className="mt-1 text-danger">{err}</p>}
+        </div>
+      )}
       {r.status === 'done' && r.facts && (
         <details className="mt-1">
           <summary className="cursor-pointer py-1 text-sm font-semibold text-brand">{t('read.what')}</summary>

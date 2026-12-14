@@ -1,6 +1,6 @@
 // Run: deno test supabase/functions/_shared/push_test.ts   (throwaway keys made in memory; the RFC 8291 example values)
 import {
-  PUSH_TYPES, audienceOf, b64url, buildPayload, classify, concat, defaultRoute, encrypt, generateVapidKeys, groupRows, importVapidPrivate,
+  IN_APP_ONLY, PUSH_TYPES, audienceOf, b64url, buildPayload, classify, concat, defaultRoute, encrypt, generateVapidKeys, groupRows, importVapidPrivate,
   isPushEndpoint, pushHeaders, retryAfterSeconds, unb64url, vapidJwt, type Bytes, type PushRow, type PushType,
 } from './push.ts'
 
@@ -160,4 +160,24 @@ Deno.test('only the browsers\' push services, over https', () => {
   for (const bad of ['http://fcm.googleapis.com/fcm/send/abc', 'https://fcm.googleapis.com:8443/x', 'https://localhost/x', 'https://169.254.169.254/latest',
     'https://push.apple.com.evil.example/x', 'https://user:pw@fcm.googleapis.com/x', 'not a url', 'https://a.b.notify.windows.com/x']) assert(!isPushEndpoint(bad), bad)
   assert(audienceOf('https://web.push.apple.com/QAbc?x=1') === 'https://web.push.apple.com', 'audience is the origin')
+})
+
+// every notification type the migrations create is pushed (with a route and the phone's words) or listed as in-app only
+Deno.test('every notification type of the database can be pushed, or is listed as in-app only (audit D9)', async () => {
+  const dir = new URL('../../migrations/', import.meta.url)
+  const codes = new Set<string>()
+  for await (const f of Deno.readDir(dir)) {
+    if (!f.name.endsWith('.sql')) continue
+    const sql = await Deno.readTextFile(new URL(f.name, dir))
+    for (const m of sql.matchAll(/insert into public\.notification_types[^;]*?values([^;]*);/gis)) for (const c of m[1].matchAll(/\(\s*'([a-z_]+\.[a-z_]+)'/g)) codes.add(c[1])
+  }
+  assert(codes.size >= 14, `found ${codes.size} types`)
+  const missing = [...codes].filter(c => !(PUSH_TYPES as readonly string[]).includes(c) && !IN_APP_ONLY.includes(c))
+  assert(missing.length === 0, `not pushable and not in-app only: ${missing.join(', ')}`)
+  assert(defaultRoute('sync.error') === '/sync' && defaultRoute('sync.changes') === '/sync', 'sync opens the sync screen')
+  const he = await Deno.readTextFile(new URL('../../../src/i18n/he.ts', import.meta.url))
+  const noWords = (PUSH_TYPES as readonly string[]).filter(t => !he.includes(`'pushmsg.${t}.one'`) || !he.includes(`'pushmsg.${t}.many'`))
+  assert(noWords.length === 0, `the phone has no words for: ${noWords.join(', ')}`)
+  const g = groupRows([{ id: '1', subscription: 's', endpoint: 'https://fcm.googleapis.com/x', p256dh: 'p', auth: 'a', type: 'sync.error', route: '/sync', notification: null, n: 1 }])
+  assert(g.length === 1 && buildPayload(g[0]).route === '/sync', 'a sync.error row is sent')
 })

@@ -93,7 +93,7 @@ export default function DocumentsPage() {
                           </div>
                           <Button size="sm" onClick={() => open(r)}>{t('docs.open')}</Button>
                         </div>
-                        {queue.get(r.id) && <div className="ps-8"><FileReading r={queue.get(r.id)!} /></div>}
+                        {queue.get(r.id) && <div className="ps-8"><FileReading r={queue.get(r.id)!} admin={admin} onChanged={loadReading} /></div>}
                       </li>
                     ))}
                   </ul>

@@ -5,7 +5,10 @@
 // only a generic line per type.
 
 export const PUSH_TYPES = ['review.new_high', 'review.daily', 'contract.ending', 'option.deadline', 'loan.ending', 'payment.overdue',
-  'document.missing', 'mismatch.document', 'reading.done', 'system.error', 'ai.budget', 'ai.unavailable', 'test'] as const
+  'document.missing', 'mismatch.document', 'reading.done', 'system.error', 'ai.budget', 'ai.unavailable', 'sync.error', 'sync.changes', 'test'] as const
+/** Notification types that are shown in the app only and never pushed (every type of the database is in one of the two
+ *  lists: push_test.ts reads the migrations). None today. */
+export const IN_APP_ONLY: readonly string[] = []
 export type PushType = typeof PUSH_TYPES[number]
 
 /** A row of a batch, as notify_ticket_open gives it. */
@@ -100,6 +103,7 @@ export function defaultRoute(type: PushType): string {
     case 'payment.overdue': return '/payments'
     case 'reading.done': case 'system.error': case 'test': return '/notifications'
     case 'ai.budget': case 'ai.unavailable': return '/assistant'
+    case 'sync.error': case 'sync.changes': return '/sync'
     default: return '/review'
   }
 }

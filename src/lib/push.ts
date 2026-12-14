@@ -3,6 +3,7 @@
 import { supabase } from './supabase'
 import { isInstalled } from './install'
 import { t, tErr, type Key } from '../i18n'
+import { leavePush, settleLeftPush, type PushLeaveDeps } from './offline/pushLeave'
 
 export type PushState = 'loading' | 'unsupported' | 'ios-install' | 'blocked' | 'nosw' | 'off' | 'on'
 
@@ -75,3 +76,19 @@ export async function pushOff(): Promise<void> {
   await supabase.rpc('push_unsubscribe', { p_endpoint: sub.endpoint })
   await sub.unsubscribe().catch(() => false)
 }
+
+// ───────── signing out (the rules are in ./offline/pushLeave.ts) ─────────
+const LEFT = 'hn.push.left'
+function leaveDeps(): PushLeaveDeps {
+  return {
+    sub: async () => { const reg = await registration(); return (await reg?.pushManager.getSubscription()) ?? null },
+    online: () => navigator.onLine !== false,
+    remove: endpoint => supabase.rpc('push_unsubscribe', { p_endpoint: endpoint }),
+    getMark: () => { try { return localStorage.getItem(LEFT) } catch { return null } },
+    setMark: v => { try { if (v) localStorage.setItem(LEFT, v); else localStorage.removeItem(LEFT) } catch { /* storage blocked */ } },
+  }
+}
+/** Sign-out: this device stops getting the user's pushes (best effort, a short wait at most). */
+export const pushLeave = (user: string | null) => ('serviceWorker' in navigator ? leavePush(leaveDeps(), user) : Promise.resolve('none' as const))
+/** Sign-in: a subscription left by a sign-out without network goes first. */
+export const pushSettle = (user: string) => ('serviceWorker' in navigator ? settleLeftPush(leaveDeps(), user) : Promise.resolve('none' as const))

@@ -1,6 +1,7 @@
 // The pay table of a season: one row per player, one cell per month. A month's one true figure is `paid`
 // (payments recorded in the system when there are any, else the club's sheet); `due` is what the contract says.
 import { t, type Key } from '../i18n'
+import { clubToday } from './clubDate'
 
 export interface PayEntry { id: string; amount: number; paid_on: string | null; note: string | null }
 export interface PayMonth { month: string; due: number | null; due_on: string | null; paid: number | null; sheet: number | null; manual: number | null; rows: PayEntry[] }
@@ -11,9 +12,9 @@ export interface PayRow {
 export type CellState = 'paid' | 'partial' | 'late' | 'upcoming' | 'extra' | 'none'
 export type Tone = 'good' | 'warn' | 'danger' | 'info' | 'muted'
 
-/** Today as yyyy-mm-dd in the local calendar. */
+/** Today as yyyy-mm-dd, the club's date (as the database's club_today(); a screen that has the database's today uses it). */
 export function todayIso(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return clubToday(d)
 }
 
 /** What a month cell says. A month past its due date with less than the due paid is late, even if part was paid. */
@@ -52,42 +53,18 @@ export function seasonMonths(rows: PayRow[]): string[] {
 }
 export const cellOf = (r: PayRow, month: string): PayMonth | undefined => (r.months ?? []).find(m => m.month.slice(0, 10) === month)
 
-export interface MonthTotal { month: string; due: number; paid: number; open: number; due_on: string | null }
-/**
- * Per month across the rows: what the contracts ask, what was paid in that month, and what is still open.
- * `open` follows the player's balance: all of a player's payments settle his months oldest first, so a month paid
- * above its sum (or ahead of time) covers that player's other months, and never another player's. The open sums
- * therefore add up to the same figures as the balances on the payments screen.
- */
-export function monthTotals(rows: PayRow[], months = seasonMonths(rows)): MonthTotal[] {
-  const tots: MonthTotal[] = months.map(month => ({ month, due: 0, paid: 0, open: 0, due_on: null }))
-  for (const r of rows) {
-    const cells = months.map(month => cellOf(r, month))
-    let pool = cells.reduce((n, m) => n + (m?.paid ?? 0), 0)
-    cells.forEach((m, i) => {
-      if (!m) return
-      const tot = tots[i], due = m.due ?? 0
-      tot.due += due; tot.paid += m.paid ?? 0
-      const settled = Math.min(pool, due); pool -= settled; tot.open += due - settled
-      if (m.due_on && (!tot.due_on || m.due_on < tot.due_on)) tot.due_on = m.due_on
-    })
+// ───────── the totals: from the database (payments_summary), never summed here ─────────
+export interface SumMonth { month: string; due: number; paid: number; open: number; due_on: string; past: boolean }
+export interface SumCells { due: number; paid: number; open: number }
+export interface PaySummary {
+  today: string; season_id: string; team_id: string | null; team: string | null
+  totals: {
+    players: number; season_due_agorot: number; due_to_date_agorot: number; paid_agorot: number; balance_agorot: number; open_agorot: number
+    owing: number; remaining_agorot: number; monthly_agorot: number; due: number; paid: number; open: number; open_past: number
   }
-  return tots
+  months: SumMonth[]
+  teams: { team: string | null; cells: Record<string, SumCells>; due: number; paid: number; open: number }[]
+  next: { on: string; total: number } | null
 }
-/** when a month's pay falls due: the date on its cells, else the 9th of the next month */
-export function dueDateOf(t: MonthTotal): string {
-  if (t.due_on) return t.due_on
-  const y = Number(t.month.slice(0, 4)), m = Number(t.month.slice(5, 7))
-  return m === 12 ? `${y + 1}-01-09` : `${y}-${String(m + 1).padStart(2, '0')}-09`
-}
-
-export interface PayStats { season: number; dueToDate: number; paid: number; open: number; owing: number; remaining: number }
-export function payStats(rows: PayRow[]): PayStats {
-  const s: PayStats = { season: 0, dueToDate: 0, paid: 0, open: 0, owing: 0, remaining: 0 }
-  for (const r of rows) {
-    s.season += r.season_due_agorot ?? 0; s.dueToDate += r.due_to_date_agorot ?? 0; s.paid += r.paid_agorot ?? 0
-    const b = balance(r); if (b > 0) { s.open += b; s.owing += 1 }
-    s.remaining += Math.max(0, (r.season_due_agorot ?? 0) - (r.paid_agorot ?? 0))
-  }
-  return s
-}
+/** a month of the summary (the database's months are 'YYYY-MM-01') */
+export const sumMonth = (s: PaySummary | null, month: string): SumMonth | undefined => s?.months.find(m => m.month.slice(0, 10) === month)

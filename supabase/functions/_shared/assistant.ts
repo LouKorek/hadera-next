@@ -207,13 +207,42 @@ export function playerIds(r: Result, into: Set<string>): void {
   if (i >= 0) for (const row of r.rows) if (typeof row[i] === 'string') into.add(String(row[i]).toLowerCase())
 }
 
+// The same rule as the database's doc_clean_text: a run of digits joined by single spaces or dashes ("054 712 3456",
+// "123-456-789", "12 345 678 9") with 7 digits or more is blanked. Ids, dates, year ranges and sums with a currency sign
+// are kept; sums with thousands separators, years, percentages, minutes and section numbers are short runs and stay.
+const KEEP = [
+  /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/,
+  /(?<!\d)\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)/,
+  /(?<!\d)\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})(?!\d)/,
+  /(?<!\d)(?:19|20)\d{2} ?[-–/] ?(?:(?:19|20)\d{2}|\d{2})(?!\d)/,
+  /(?:₪|\$|€) ?\d[\d,]*(?:\.\d+)?(?: \d{3})*/,
+  /\d[\d,]*(?:\.\d+)?(?: \d{3})* ?(?:₪|ש"ח|ש״ח|שח|NIS|ILS|שקלים|שקל|\$|€)/,
+]
+export function cleanText(text: string): string {
+  if (!/\d/.test(text)) return text
+  const keep: string[] = []
+  let s = text
+  for (const re of KEEP) {
+    for (let m = re.exec(s); m; m = re.exec(s)) { keep.push(m[0]); s = s.slice(0, m.index) + String.fromCharCode(0xE000 + keep.length - 1) + s.slice(m.index + m[0].length) }
+  }
+  s = s.replace(/\+?\d(?:[ \-–]?\d)*/g, m => (m.replace(/\D/g, '').length >= 7 ? '•••' : m))
+  return s.replace(/[\uE000-\uF8FF]/g, c => keep[c.charCodeAt(0) - 0xE000] ?? c)
+}
+
 /** The answer as it is saved: player links only for ids seen in the data (others become plain names), and anything
- *  that looks like an identity number or a phone number is blanked. */
+ *  that looks like an identity number, a phone number or a bank account is blanked (cleanText). */
 export function cleanAnswer(text: string, seen: Set<string>): string {
-  return text
-    .replace(/\[([^\]\n]{1,80})\]\(player:([0-9a-f-]{36})\)/gi, (_m, name: string, id: string) => (seen.has(id.toLowerCase()) ? `[${name}](player:${id.toLowerCase()})` : name))
-    .replace(/(?<![\d,.])\d{9}(?![\d,.])/g, '•••')
-    .replace(/(?<!\d)(?:\+972[-\s]?|0)5\d[-\s]?\d{3}[-\s]?\d{4}(?!\d)/g, '•••')
+  return cleanText(text
+    .replace(/\[([^\]\n]{1,80})\]\(player:([0-9a-f-]{36})\)/gi, (_m, name: string, id: string) => (seen.has(id.toLowerCase()) ? `[${name}](player:${id.toLowerCase()})` : name)))
+}
+
+/** A display block as it is saved: every text in it (titles, labels, the text cells of a table) cleaned like the answer;
+ *  numbers and the player ids of the links stay as they are. */
+export function cleanBlock(b: Block): Block {
+  const t = (v: unknown) => (typeof v === 'string' ? cleanText(v) : v)
+  if (b.kind === 'stat') return { ...b, title: cleanText(b.title), items: b.items.map(i => ({ ...i, label: cleanText(i.label), value: t(i.value) })) }
+  if (b.kind === 'table') return { ...b, title: cleanText(b.title), columns: b.columns.map(c => ({ ...c, label: cleanText(c.label) })), rows: b.rows.map(r => r.map(t)) }
+  return { ...b, title: cleanText(b.title), items: b.items.map(i => ({ ...i, label: cleanText(i.label) })) }
 }
 
 /** A query result as the model reads it: at most CAPS.toolChars characters (rows are dropped from the end, and it says so). */
@@ -360,7 +389,7 @@ export async function runTurn(input: TurnInput, deps: Deps): Promise<TurnOutput>
           try {
             if (out.blocks.length >= CAPS.blocks) throw new Error(`At most ${CAPS.blocks} blocks per answer.`)
             const b = buildBlock(args as unknown as ShowInput, last)
-            out.blocks.push(b)
+            out.blocks.push(cleanBlock(b))
             results.push({ type: 'tool_result', tool_use_id: id, content: `Shown: ${b.kind} "${b.title}".` })
           } catch (e) {
             results.push({ type: 'tool_result', tool_use_id: id, is_error: true, content: e instanceof Error ? e.message : String(e) })

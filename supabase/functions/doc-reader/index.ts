@@ -42,6 +42,8 @@ async function callApi(url: string, body: Record<string, unknown>): Promise<Reco
 }
 
 async function work(admin: Admin, t: Ticket): Promise<void> {
+  // what the model was paid for, once it answered: a failure after that still counts it (doc_read_fail writes ai_usage)
+  let paid: { model: string; input: number; output: number } | null = null
   try {
     const { data: blob, error } = await admin.storage.from('documents').download(t.storage_path)
     if (error || !blob) throw new Error('err.download: ' + (error?.message ?? 'empty'))
@@ -56,9 +58,10 @@ async function work(admin: Admin, t: Ticket): Promise<void> {
       return
     }
     const res = await callApi(API, body)
+    paid = { model: String(res.model ?? t.model), ...usageOf(res) }
     const facts = pickFacts(res)
     if (!facts) throw new Error('err.no_tool_call' + (res.stop_reason ? ': ' + String(res.stop_reason) : ''))
-    const usage = usageOf(res)
+    const usage = { input: paid.input, output: paid.output }
     // The reading is paid for by now: a save the database threw out (two files finishing at once) is tried again.
     const args = {
       p_file: t.file_id, p_model: String(res.model ?? t.model), p_pages: pdfPages(bytes),
@@ -75,7 +78,10 @@ async function work(admin: Admin, t: Ticket): Promise<void> {
   } catch (e) {
     const retry = e instanceof ApiError ? e.retry : null
     const message = (e instanceof Error ? e.message : String(e)).slice(0, 200)
-    const { error } = await admin.rpc('doc_read_fail', { p_file: t.file_id, p_error: message, p_retry_after: retry })
+    const { error } = await admin.rpc('doc_read_fail', {
+      p_file: t.file_id, p_error: message, p_retry_after: retry,
+      ...(paid && (paid.input > 0 || paid.output > 0) ? { p_model: paid.model, p_in: paid.input, p_out: paid.output } : {}),
+    })
     if (error) console.error('doc_read_fail', t.file_id, error.message)
   }
 }

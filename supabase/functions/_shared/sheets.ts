@@ -66,6 +66,8 @@ function share(v: Cell): number | null {
 function whole(v: Cell, max: number): number | null { const n = typeof v === 'number' ? v : parseFloat(clean(v)); return isFinite(n) && n >= 0 && n <= max && Math.round(n) === n ? n : null }
 
 const DATES = new Set(['birth_date', 'start', 'end', 'squad_end', 'work_start'])
+/** The keys of a row that never leave the parser in its data. */
+export const PRIVATE_KEYS = ['id_number', 'bank', 'branch', 'account', 'account_holder', 'other'] as const
 
 export function parseWorkbook(sheets: Record<string, Cell[][]>, teams: string[], seasonStartYear: number): Parsed {
   const out: Parsed = { rows: [], skipped: [] }
@@ -83,14 +85,14 @@ export function parseWorkbook(sheets: Record<string, Cell[][]>, teams: string[],
       : has('ifa_player_no') ? (has('card_source') ? 'cards' : 'roster')
       : has('id_number') && (has('monthly') || has('season_cost')) ? 'player_pay' : null
     if (!kind) { out.skipped.push({ sheet, reason: 'not_players_or_staff' }); continue }
-    const titles = rows[hi].map(clean), seen = new Map<string, number>()
+    const seen = new Map<string, number>()
     for (let i = hi + 1; i < rows.length; i++) {
-      const row = rows[i] ?? [], data: Record<string, unknown> = {}, paid: Record<string, unknown> = {}, notes: Record<string, unknown> = {}, other: Record<string, unknown> = {}
+      const row = rows[i] ?? [], data: Record<string, unknown> = {}, paid: Record<string, unknown> = {}, notes: Record<string, unknown> = {}
       row.forEach((v, c) => {
         if (v == null || (typeof v === 'string' && !v.trim())) return
         const f = cols[c]
         const val = v instanceof Date ? isoDate(v) : typeof v === 'string' ? clean(v) : v
-        if (!f) { if (titles[c]) other[titles[c]] = val; return }
+        if (!f) return   // a column nobody mapped is not sent (it may hold anything)
         if (f.startsWith('paid:')) paid[f.slice(5)] = val
         else if (f.startsWith('note:')) notes[f.slice(5)] = val
         else data[f] = DATES.has(f) ? isoDate(v) ?? val : val
@@ -99,10 +101,11 @@ export function parseWorkbook(sheets: Record<string, Cell[][]>, teams: string[],
       if (!name || /סה.?כ/.test(name)) continue
       if (Object.keys(paid).length) data.paid = paid
       if (Object.keys(notes).length) data.month_notes = notes
-      if (Object.keys(other).length) data.other = other
       data.full_name = name
       const idn = idNumber(data.id_number as Cell)
-      if (idn) data.id_number = idn; else delete data.id_number
+      // never kept with the row: the identity number reaches player_private through the roster part only; bank details
+      // and the columns nobody mapped (which may hold anything) are not sent at all (the database strips them too)
+      for (const k of PRIVATE_KEYS) delete data[k]
       const team = teamOf(data.team as Cell) ?? teamOf(sheet)
       const roster = kind === 'staff_pay' || kind === 'staff_changes' ? null : {
         full_name: name, id_number: idn, birth_date: isoDate(data.birth_date as Cell), ifa_player_no: digits(data.ifa_player_no as Cell) || null,

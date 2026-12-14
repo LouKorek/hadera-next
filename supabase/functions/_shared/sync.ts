@@ -44,6 +44,7 @@ export async function runSync(deps: Deps, t: Ticket): Promise<Outcome> {
   const run = t.run_id
   let filesFailed = 0
   const sheets: { w: Work; p: Parsed }[] = []
+  const unread: { file_id: string; reason: string }[] = []   // workbooks downloaded but not readable (sync_sheet_unread)
   const steps = [{ step: 'token', ok: null as boolean | null, code: null as string | null }, { step: 'site', ok: null as boolean | null, code: null as string | null },
                  { step: 'folder', ok: null as boolean | null, code: null as string | null }]
 
@@ -159,6 +160,8 @@ export async function runSync(deps: Deps, t: Ticket): Promise<Outcome> {
     else { await res.body?.cancel(); throw new SyncStop(res.status === 404 ? 'err.sync_download' : errorFor('content', res.status)) }
     if (!body.ok || !body.body) { await body.body?.cancel(); throw new SyncStop('err.sync_download') }
     let bytes = 0
+    // a workbook too large to read is stored and recorded as not readable: it is not downloaded again until it changes
+    if (w.kind === 'sheet' && w.parse && (w.size ?? 0) > SHEET_MAX) unread.push({ file_id: w.file_id, reason: 'too_large' })
     if (w.kind === 'sheet' && w.parse && (w.size ?? 0) <= SHEET_MAX) {
       const all = new Uint8Array(await body.arrayBuffer())
       bytes = all.byteLength
@@ -167,7 +170,7 @@ export async function runSync(deps: Deps, t: Ticket): Promise<Outcome> {
       try {
         XLSX ??= await deps.xlsx()
         sheets.push({ w, p: readWorkbook(XLSX, all.buffer.slice(all.byteOffset, all.byteOffset + all.byteLength) as ArrayBuffer, t.teams, t.season_start_year) })
-      } catch { filesFailed++ }
+      } catch { filesFailed++; unread.push({ file_id: w.file_id, reason: 'unreadable' }) }
       return
     }
     // anything else goes through as a stream: a 30 MB scan is never held whole in memory
@@ -187,6 +190,8 @@ export async function runSync(deps: Deps, t: Ticket): Promise<Outcome> {
     }
   }
   async function handSheets(): Promise<void> {
+    for (const u of unread) await deps.rpc('sync_sheet_unread', { p_run: run, p_file: u.file_id, p_reason: u.reason })
+    unread.length = 0
     for (const x of orderSheets(sheets)) {
       const { error } = await deps.rpc('sync_sheet', { p_run: run, p_file: x.w.file_id, p_rows: x.p.rows })
       if (error) filesFailed++

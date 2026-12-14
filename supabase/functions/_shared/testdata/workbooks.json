@@ -1,12 +1,12 @@
 [
     {
-        "key": "contracts:89f609ae-575a-40b2-be92-fadc58683a77",
+        "key": "contracts:74dca2fc-4bb5-4cfd-8cf4-e2bf871b7ca0",
         "kind": "contracts",
         "name": "חוזים ושחקנים – בוגרים.xlsx",
         "rows": [
             {
-                "id": "50dfcff7-48b3-4fcd-bc29-4c865afe6605",
-                "cid": "a1e1112f-1b32-447b-a12d-2dd898ef9026",
+                "id": "f479ffaa-5be3-4b9e-8de2-132646048614",
+                "cid": "deea83da-3986-439b-a71d-6831c039d0a3",
                 "edit": [
                     "signed",
                     "starts_on",
@@ -170,13 +170,13 @@
         ]
     },
     {
-        "key": "contracts:af3383cc-e328-4af0-97de-aed14b1cfb2a",
+        "key": "contracts:1d11a89d-16da-4147-ac9a-2f855731b317",
         "kind": "contracts",
         "name": "חוזים ושחקנים – נוער.xlsx",
         "rows": [
             {
-                "id": "e10329b7-3d5c-4afd-9c6b-c30a49405e77",
-                "cid": "cdba8b99-682d-497c-ac4d-0d3c489ddb5f",
+                "id": "dda79572-cf5e-485b-88d1-48003c8583e5",
+                "cid": "04c0c351-5b51-4906-8a24-356e5cf88f7e",
                 "edit": [
                     "signed",
                     "starts_on",
@@ -202,8 +202,8 @@
                 }
             },
             {
-                "id": "e4390df3-73d2-45a7-b7a0-ab4d8824bd37",
-                "cid": "d54197ce-5109-492d-9f63-dc97ba2af016",
+                "id": "a2751761-8e48-4bc9-8922-29df2a6475a3",
+                "cid": "bc5b96bb-83e3-4f21-aae7-7d58a66d7d80",
                 "edit": [
                     "signed",
                     "starts_on",
@@ -229,7 +229,7 @@
                 }
             },
             {
-                "id": "8715af46-24d8-48bd-ad1b-3bb2f6d5f1af",
+                "id": "7b61a84a-5688-4ea2-bd4a-fa846e54fe7d",
                 "cid": null,
                 "edit": [
                 ],
@@ -388,13 +388,13 @@
         ]
     },
     {
-        "key": "payments:0eabd48b-4a93-4400-83a7-636a2eff2dbb",
+        "key": "payments:0d631645-c3ae-478f-8909-244cdc22dfa7",
         "kind": "payments",
         "name": "תשלומים – 2026-27.xlsx",
         "rows": [
             {
-                "id": "e10329b7-3d5c-4afd-9c6b-c30a49405e77",
-                "cid": "cdba8b99-682d-497c-ac4d-0d3c489ddb5f",
+                "id": "dda79572-cf5e-485b-88d1-48003c8583e5",
+                "cid": "04c0c351-5b51-4906-8a24-356e5cf88f7e",
                 "edit": [
                     "m:2026-07",
                     "m:2026-08",
@@ -433,8 +433,8 @@
                 }
             },
             {
-                "id": "e4390df3-73d2-45a7-b7a0-ab4d8824bd37",
-                "cid": "d54197ce-5109-492d-9f63-dc97ba2af016",
+                "id": "a2751761-8e48-4bc9-8922-29df2a6475a3",
+                "cid": "bc5b96bb-83e3-4f21-aae7-7d58a66d7d80",
                 "edit": [
                     "m:2026-07",
                     "m:2026-08",
@@ -466,15 +466,15 @@
                     "m:2027-06": null,
                     "pay_months": "12",
                     "paid_agorot": "0",
-                    "balance_agorot": "399999996",
+                    "balance_agorot": "499999995",
                     "monthly_agorot": "99999999",
                     "season_due_agorot": "1199999988",
-                    "due_to_date_agorot": "399999996"
+                    "due_to_date_agorot": "499999995"
                 }
             },
             {
-                "id": "50dfcff7-48b3-4fcd-bc29-4c865afe6605",
-                "cid": "a1e1112f-1b32-447b-a12d-2dd898ef9026",
+                "id": "f479ffaa-5be3-4b9e-8de2-132646048614",
+                "cid": "deea83da-3986-439b-a71d-6831c039d0a3",
                 "edit": [
                     "m:2026-07",
                     "m:2026-08",
@@ -506,10 +506,10 @@
                     "m:2027-06": null,
                     "pay_months": "12",
                     "paid_agorot": "2400000",
-                    "balance_agorot": "2400000",
+                    "balance_agorot": "3600000",
                     "monthly_agorot": "1200000",
                     "season_due_agorot": "14400000",
-                    "due_to_date_agorot": "4800000"
+                    "due_to_date_agorot": "6000000"
                 }
             }
         ],
@@ -731,10 +731,10 @@
                 "m:2027-06": null,
                 "pay_months": null,
                 "paid_agorot": "2823567",
-                "balance_agorot": "402576649",
+                "balance_agorot": "503776648",
                 "monthly_agorot": "101350054",
                 "season_due_agorot": "1215975566",
-                "due_to_date_agorot": "405400216"
+                "due_to_date_agorot": "506600215"
             }
         },
         "explain": [

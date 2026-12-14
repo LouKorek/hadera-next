@@ -4,6 +4,7 @@ import { byWords, daysWords } from './clauses'
 import { monthText, todayIso } from './payments'
 import { docKind, monthFull, readError, showNorm, workbookSentence } from './review'
 import { date, hasKey, money, num, t, type Key } from '../i18n'
+import { clubDate } from './clubDate'
 
 export type ReportId = 'contracts' | 'pay_schedule' | 'paid_vs_due' | 'liabilities' | 'deadlines' | 'missing' | 'review'
 export interface ReportDef { id: ReportId; season: boolean; months: boolean; /** the areas the database asks for, besides "reports" */ areas: string[] }
@@ -31,7 +32,8 @@ export interface Cell { v: string | number | boolean | null; t: CellType }
 export const C = {
   text: (v: unknown): Cell => ({ v: v == null || v === '' ? null : String(v), t: 'text' }),
   money: (v: unknown): Cell => ({ v: v == null ? null : Number(v), t: 'money' }),
-  date: (v: unknown): Cell => ({ v: v ? String(v).slice(0, 10) : null, t: 'date' }),
+  // a plain date as it is; an instant (first_seen) as the club's date of it, never the string cut
+  date: (v: unknown): Cell => ({ v: v ? clubDate(String(v)) || null : null, t: 'date' }),
   int: (v: unknown): Cell => ({ v: v == null ? null : Number(v), t: 'int' }),
   num: (v: unknown): Cell => ({ v: v == null ? null : Number(v), t: 'num' }),
   bool: (v: unknown): Cell => ({ v: v == null ? null : Boolean(v), t: 'bool' }),

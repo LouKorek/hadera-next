@@ -1,4 +1,5 @@
 import { he } from './he'
+import { clubDate } from '../lib/clubDate'
 
 export type Key = keyof typeof he
 type Dict = Record<Key, string>
@@ -35,10 +36,11 @@ const nf = new Intl.NumberFormat('he-IL')
 export const num = (n: number) => nf.format(n)
 /** agorot → "₪ 1,750" (sums are kept as whole agorot) */
 export const money = (agorot: number) => `₪ ${nf.format(Math.round(agorot) / 100)}`
-/** "2027-05-31" → "31.05.2027". Always dd.mm.yyyy: two digits for the day and the month, four for the year. */
+/** "2027-05-31" → "31.05.2027". Always dd.mm.yyyy: two digits for the day and the month, four for the year.
+ *  An instant ("2026-12-13T23:30:00+00:00") is the club's date of that instant (14.12.2026), never the string cut. */
 export function date(iso: string | null | undefined): string {
   if (!iso) return ''
-  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  const [y, m, d] = clubDate(iso).split('-').map(Number)
   if (!y || !m || !d) return ''
   return `${String(d).padStart(2, '0')}.${String(m).padStart(2, '0')}.${y}`
 }

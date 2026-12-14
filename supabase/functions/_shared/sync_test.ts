@@ -81,7 +81,7 @@ function bytesStream(n: number, tag: string): ReadableStream<Uint8Array> {
 }
 
 // ───────── a database in memory: what sync_page and its friends do, in short ─────────
-interface Row { id: string; item: string; path: string; kind: Work['kind']; size: number; hash?: string; uploaded: boolean; read: boolean; removed: boolean }
+interface Row { id: string; item: string; path: string; kind: Work['kind']; size: number; hash?: string; uploaded: boolean; read: boolean; removed: boolean; unread?: boolean }
 function fakeDb() {
   const st = { delta: null as string | null, next: null as string | null, drive: null as string | null, folder: null as string | null, resyncs: 0 }
   const items = new Map<string, Item>(), rows = new Map<string, Row>()
@@ -99,7 +99,7 @@ function fakeDb() {
     return null
   }
   const kindOf = (p: string): Work['kind'] => /\.(xlsx?|xlsm)$/i.test(p) ? 'sheet' : /\.pdf$/i.test(p) && p.split('/').length >= 3 ? 'contract' : 'other'
-  const work = (r: Row): Work => ({ file_id: r.id, item_id: r.item, path: r.path, kind: r.kind, storage_path: `proj/${r.id}.${r.path.split('.').pop()}`, size: r.size, upload: !r.uploaded, parse: r.kind === 'sheet' && (!r.uploaded || !r.read) })
+  const work = (r: Row): Work => ({ file_id: r.id, item_id: r.item, path: r.path, kind: r.kind, storage_path: `proj/${r.id}.${r.path.split('.').pop()}`, size: r.size, upload: !r.uploaded, parse: r.kind === 'sheet' && (!r.uploaded || (!r.read && !r.unread)) })
   const rpc = async (fn: string, args: Record<string, unknown>) => {
     calls.push({ fn, args: JSON.parse(JSON.stringify(args)) })
     const out = (data: unknown) => ({ data, error: null })
@@ -110,7 +110,8 @@ function fakeDb() {
         st.drive = args.p_drive as string; st.folder = args.p_folder as string
         return out({ reset, delta_link: st.delta, next_link: st.next })
       }
-      case 'sync_pending': return out([...rows.values()].filter(r => !r.removed && (!r.uploaded || (r.kind === 'sheet' && !r.read))).map(work))
+      case 'sync_pending': return out([...rows.values()].filter(r => !r.removed && (!r.uploaded || (r.kind === 'sheet' && !r.read && !r.unread))).map(work))
+      case 'sync_sheet_unread': { const r = [...rows.values()].find(x => x.id === args.p_file)!; r.unread = true; return out(null) }
       case 'sync_page': {
         const list: Work[] = []
         for (const it of args.p_items as Record<string, unknown>[]) {
@@ -143,7 +144,7 @@ function fakeDb() {
 
 // a SheetJS stand-in: a workbook's bytes say which sheet it is; the real reader (parseWorkbook) does the rest
 const FAKE_XLSX: SheetJS = {
-  read: (data: ArrayBuffer) => ({ SheetNames: ['גיליון'], Sheets: { 'גיליון': new Uint8Array(data)[0] } }),
+  read: (data: ArrayBuffer) => { if (new Uint8Array(data)[0] === 'x'.charCodeAt(0)) throw new Error('damaged'); return { SheetNames: ['גיליון'], Sheets: { 'גיליון': new Uint8Array(data)[0] } } },
   utils: { sheet_to_json: (ws: unknown) => ws === 'p'.charCodeAt(0)
     ? [['קבוצה', 'שם פרטי', 'שם משפחה', 'תז', 'עלות שכר חודשי', 'אוגוסט'], ['נוער', 'ראשון', 'דוגמה', '012345678', 1500, 1500]]
     : [['שם מלא', 'תעודת זהות', 'מספר שחקן בהתאחדות', 'קבוצה', 'סיום חוזה'], ['דוגמה ראשון', '012345678', 900001, 'נוער', '6/2028']] },
@@ -350,6 +351,19 @@ Deno.test('a file that cannot be fetched waits for the next run; the run goes on
   const s2 = setup({ pages: [[]] }, { db, state: { delta_link: db.st.delta } })
   await runSync(s2.deps, s2.ticket)
   eq(s2.stored.map(x => x.path.split('/')[1]), ['f-c1.pdf'], 'taken first in the next run')
+})
+
+Deno.test('a workbook that cannot be read is recorded once and not downloaded again until it changes (audit D13)', async () => {
+  const db = fakeDb()
+  const bad: Item = { id: 'xbad', name: 'פגום.xlsx', parent: 'F', size: 1, bytes: 1, hash: 'hx' }
+  const s = setup({ pages: [[...PAGE1, bad]] }, { db })
+  const o = await runSync(s.deps, s.ticket)
+  assert(o.status === 'ok' && o.files_failed === 1, JSON.stringify(o))
+  eq(db.calls.filter(c => c.fn === 'sync_sheet_unread').map(c => c.args.p_reason), ['unreadable'], 'recorded as unreadable, once')
+  const s2 = setup({ pages: [[]] }, { db, state: { delta_link: db.st.delta } })
+  await runSync(s2.deps, s2.ticket)
+  assert(!s2.seen.some(x => x.url.includes('xbad')), 'not downloaded again by the next run')
+  eq(db.calls.filter(c => c.fn === 'sync_sheet_unread').length, 1, 'and not recorded again')
 })
 
 Deno.test("a next link that is not Graph's is never followed with the token", async () => {
