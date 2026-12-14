@@ -38,7 +38,7 @@ const PREFIX = {
   '/users': ['users'], '/settings': ['settings'],
 }
 const AREA = { contracts: 'contracts', payments: 'payments', review: 'the review list', assistant: 'the assistant', documents: 'documents',
-  players: 'players', squads: 'squads', files: 'files', reports: 'reports' }
+  players: 'players', squads: 'squads', files: 'files', reports: 'reports', deadlines: 'contracts or the contract dates (the dates alone come without sums)' }
 const clean = s => String(s).replace(/\s+/g, ' ').replace(/\{(\w+)\}/g, '…').trim()
 const say = k => (k && he[k] ? clean(he[k]) : '')
 const helpKeys = prefixes => Object.keys(he).filter(k => prefixes.some(p => k.startsWith(p + '.')) && /(^|\.)(desc|[a-zA-Z]*[Hh]int)$/.test(k.split('.').slice(1).join('.') || ''))

@@ -12,8 +12,9 @@ export const supabase = createClient(SUPABASE_URL || 'http://localhost:54321', S
 export const usernameToEmail = (u: string) => `${u.trim().toLowerCase()}@users.haderanext.app`
 export const USERNAME_RE = /^[a-z0-9._-]{3,32}$/   // matches "dana.levi" and "lou_k"; not "Da" or "דנה"
 
-export type Role = 'owner' | 'admin' | 'finance' | 'dept_manager' | 'coach' | 'observer'
-export const ROLES: Role[] = ['owner', 'admin', 'finance', 'dept_manager', 'coach', 'observer']
+export type Role = 'owner' | 'admin' | 'finance' | 'board' | 'dept_manager' | 'coach' | 'scout' | 'sporting' | 'team_manager' | 'medical' | 'observer'
+/** the user types, in the order the Users screen offers them (the database's role_order()) */
+export const ROLES: Role[] = ['owner', 'admin', 'finance', 'board', 'dept_manager', 'coach', 'scout', 'sporting', 'team_manager', 'medical', 'observer']
 export type Status = 'pending' | 'active' | 'locked'
 
 export interface Profile {

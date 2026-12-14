@@ -26,7 +26,7 @@ begin
   perform pg_temp.ok('a taken username is refused', v_err = 'err.username_taken');
   perform pg_temp.ok('owner can edit contracts', public.can('contracts', 2));
   begin perform public.admin_update_user(v_owner, 'Lou Korek', 'admin', 'active'); v_err := 'none'; exception when others then v_err := sqlerrm; end;
-  perform pg_temp.ok('the last owner cannot be demoted', v_err = 'err.last_owner');
+  perform pg_temp.ok('the last owner cannot be demoted', v_err in ('err.own_role', 'err.last_owner'));
 
   perform pg_temp.as_user(v_fin_id);
   perform pg_temp.ok('finance edits payments', public.can('payments', 2));

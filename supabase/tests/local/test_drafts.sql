@@ -9,7 +9,7 @@ begin
   perform public.setup_owner('owner1', 'Owner One');
   select id into v_owner from public.profiles where username = 'owner1';
   perform pg_temp.as_user(v_owner);
-  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach')->>'id')::uuid;
+  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach', null, (select array_agg(id) from public.departments))->>'id')::uuid;
   insert into public.players (project_id, full_name) values (public.my_project(), 'דוגמה ראשון') returning id into v_p;
   r := public.contract_draft_save(null, 'youth-minor', v_p, null, 'הפועל חדרה - הסכם: שחקן / דוגמה?  2026-27', '{"team":"נוער"}');
   perform pg_temp.ok('a draft is saved and numbered 1', (r->>'seq')::int = 1);

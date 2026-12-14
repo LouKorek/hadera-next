@@ -24,7 +24,7 @@ begin
   perform public.setup_owner('owner1', 'Owner One');
   select id into v_owner from public.profiles where username = 'owner1';
   perform set_config('request.jwt.claim.sub', v_owner::text, true);
-  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach')->>'id')::uuid;
+  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach', null, (select array_agg(id) from public.departments))->>'id')::uuid;
   perform public.import_sheet_rows('pay.xls', '[{"sheet":"שחקנים","kind":"player_pay","key":"1","roster":{"full_name":"ראשון דוגמה","team":"נוער"},
      "data":{"full_name":"ראשון דוגמה","monthly":1500,"pay_months":10,"season_cost":15000,"paid":{"2026-08":1500,"2026-09":"1,000"}}}]');
   perform public.contracts_build();

@@ -12,7 +12,7 @@ begin
   perform public.setup_owner('owner1', 'Owner One');
   select id into v_owner from public.profiles where username = 'owner1';
   perform pg_temp.as_user(v_owner);
-  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach')->>'id')::uuid;
+  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach', null, (select array_agg(id) from public.departments))->>'id')::uuid;
   v_fin := (public.admin_create_user('fin1', 'Fin One', 'finance')->>'id')::uuid;
   v_p := public.import_roster_row(v_proj, v_season, '{"full_name":"דוגמה ראשון","team":"נוער"}');
   v_list := '[{"path":"רשימות.xls","size":100,"modified":"2026-12-01T10:00:00.000Z"},

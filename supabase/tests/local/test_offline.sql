@@ -36,7 +36,7 @@ begin
   select id into v_owner from public.profiles where username = 'owner1';
   perform pg_temp.as_user(v_owner);
   v_fin := (public.admin_create_user('fin1', 'Finance One', 'finance')->>'id')::uuid;
-  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach')->>'id')::uuid;
+  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach', null, (select array_agg(id) from public.departments))->>'id')::uuid;
   perform public.import_sheet_rows('lists.xls', '[
     {"sheet":"נוער","kind":"roster","key":"1","roster":{"full_name":"אלף ניסוי","team":"נוער"},"data":{"monthly":"1500","pay_months":"10","signed":"כן"}},
     {"sheet":"נוער","kind":"roster","key":"2","roster":{"full_name":"בית ניסוי","team":"נוער"},"data":{"monthly":"900","signed":"כן"}},

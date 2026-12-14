@@ -43,6 +43,9 @@ begin
   v_coach2 := (public.admin_create_user('coach2', 'Coach Two', 'coach', null, '{}', array[v_other_team])->>'id')::uuid;
   v_view := (public.admin_create_user('view1', 'Viewer One', 'observer')->>'id')::uuid;
   v_mgr := (public.admin_create_user('mgr1', 'Manager One', 'dept_manager', null, '{}', array[v_noar])->>'id')::uuid;
+  -- this test's department manager keeps the levels he had before the user types (no contracts, dates or payments; the
+  -- matrix of 14.12.2026 opens them to his teams, tested in test_user_types.sql)
+  perform public.admin_set_access(v_mgr, 'contracts', 0); perform public.admin_set_access(v_mgr, 'deadlines', 0); perform public.admin_set_access(v_mgr, 'payments', 0);
 
   -- the club's data: pay owed and not paid, a contract ending in 30 days, one in 20, a new contract asked for, money paid with no contract
   perform public.import_sheet_rows('lists.xls', format('[

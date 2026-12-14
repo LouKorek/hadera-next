@@ -31,6 +31,30 @@ USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role
                      for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
                                                                ('coach1', 'מאמן לדוגמה', 'coach', 'active', None, None), ('old1', 'משתמש נעול', 'observer', 'locked', '2026-11-01T08:00:00Z', '2026-10-02T08:00:00Z')])]
 AREAS = ['contracts', 'payments', 'finance', 'documents', 'private', 'players', 'squads', 'transfers', 'review', 'assistant', 'files', 'sync', 'users', 'settings', 'reports']
+# user types (14.12.2026): one user of each new type, the scoped ones with their department or teams (invented names)
+USERS += [dict(PROFILE, id=uid(60 + i), username=u, full_name=n, role=r, status='active', department_ids=dd, team_ids=tt, last_seen_at=None, invite_accepted_at=None)
+          for i, (u, n, r, dd, tt) in enumerate([('board1', 'חבר הנהלה לדוגמה', 'board', [], []), ('youth.mgr', 'מנהל נוער לדוגמה', 'dept_manager', [uid(102)], []),
+                                                  ('coach.youth', 'מאמן נוער לדוגמה', 'coach', [], [uid(201)]), ('scout1', 'סקאוט לדוגמה', 'scout', [], []),
+                                                  ('sport1', 'מנהל מקצועי לדוגמה', 'sporting', [], []), ('tm1', 'מנהל קבוצה לדוגמה', 'team_manager', [], [uid(202)]),
+                                                  ('med1', 'פיזיותרפיסט לדוגמה', 'medical', [], [])])]
+# the matrix, as role_level() of 20261214160000_user_types.sql sets it (the database tests check role_matrix() against role_level)
+ALL_AREAS = ['contracts', 'deadlines', 'payments', 'finance', 'documents', 'private', 'players', 'squads', 'transfers', 'review', 'assistant', 'files', 'sync', 'users', 'settings',
+             'reports', 'staff', 'dues', 'attendance', 'training', 'matches', 'physical', 'evaluations', 'medical', 'equipment', 'facilities', 'parents', 'registration', 'scouting', 'dashboards']
+_M = {'finance': ({'payments', 'finance'}, {'contracts', 'deadlines', 'documents', 'private', 'players', 'squads', 'transfers', 'review', 'assistant', 'reports'}),
+      'board': (set(), {'players', 'squads', 'contracts', 'deadlines', 'payments', 'finance', 'transfers', 'reports', 'dashboards'}),
+      'dept_manager': ({'players', 'squads'}, {'contracts', 'deadlines', 'payments', 'transfers', 'review', 'assistant', 'reports'}),
+      'coach': (set(), {'players', 'squads', 'training', 'matches', 'attendance', 'evaluations', 'physical'}),
+      'scout': ({'scouting', 'evaluations', 'matches'}, {'players', 'squads', 'transfers', 'deadlines'}),
+      'sporting': ({'players', 'squads', 'transfers', 'scouting', 'evaluations', 'matches', 'training'}, {'contracts', 'deadlines', 'review', 'reports', 'assistant'}),
+      'team_manager': ({'players', 'squads', 'registration', 'attendance', 'equipment'}, {'private'}),
+      'medical': ({'medical'}, {'players', 'squads'}), 'observer': (set(), {'players', 'squads'})}
+def role_level(r, a): return 2 if r in ('owner', 'admin') else 2 if a in _M[r][0] else 1 if a in _M[r][1] else 0
+SCOPE = {'owner': 'all', 'admin': 'all', 'finance': 'all', 'board': 'all', 'scout': 'all', 'sporting': 'all', 'dept_manager': 'scoped', 'coach': 'scoped', 'team_manager': 'teams', 'medical': 'optional', 'observer': 'optional'}
+ROLE_ORDER = ['owner', 'admin', 'finance', 'board', 'dept_manager', 'coach', 'scout', 'sporting', 'team_manager', 'medical', 'observer']
+ROLE_MATRIX = {'areas': ALL_AREAS, 'roles': [{'role': r, 'scope': SCOPE[r], 'levels': {a: role_level(r, a) for a in ALL_AREAS}} for r in ROLE_ORDER]}
+# signed in as another type (?bench=as_<role>): his profile, his levels (deadlines also with contracts, as user_level() reads it) and his teams
+AS = {'board': ([], []), 'dept_manager': ([uid(102)], []), 'coach': ([], [uid(201)]), 'scout': ([], []), 'sporting': ([], []), 'team_manager': ([], [uid(202)]), 'medical': ([], [])}
+def as_access(r): return {a: max(role_level(r, a), role_level(r, 'contracts')) if a == 'deadlines' else role_level(r, a) for a in ALL_AREAS}
 P0 = SQUAD[0]
 TABLES = {
     'profiles': USERS, 'projects': [{'id': P, 'name': 'הפועל חדרה', 'slug': 'hadera', 'timezone': 'Asia/Jerusalem', 'sharepoint_root': 'Hadera System', 'settings': {}}],
@@ -464,7 +488,7 @@ def report_empty(name, f):
     for k in ('rows', 'no_contract', 'signed_no_file', 'minor_unsigned', 'teams', 'months', 'forecast'):
         if k in r: r[k] = []
     return r
-RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
+RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'role_matrix': ROLE_MATRIX, 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
        'payments_table': PAY, 'payment_add': uid(39999), 'payment_delete': None, 'payments_build': {'payments': 37},
        'review_list': REVIEW, 'review_counts': REVIEW_COUNTS, 'review_decide': {'id': uid(9501), 'status': 'done'}, 'review_build': {'found': 16, 'gone': 0},
        'doc_queue': QUEUE, 'doc_run_state': RUN_STATE, 'doc_run_request': {'run_id': uid(8800), 'mode': 'read', 'status': 'active', 'parallel': 2, 'files_total': 6, 'added': 6}, 'doc_run_stop': None,
@@ -492,7 +516,13 @@ SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('pl
            ('reports', '/reports'), ('reports-schedule', '/reports?r=pay_schedule'), ('reports-paid', f"/reports?r=paid_vs_due&team={TEAMS[1]['id']}&from=2026-08-01&to=2026-11-01"),
            ('reports-liabilities', '/reports?r=liabilities'), ('reports-deadlines', '/reports?r=deadlines'), ('reports-missing', '/reports?r=missing'), ('reports-review', '/reports?r=review'),
            ('reports-empty', '/reports?r=contracts&bench=empty'), ('payments-offline', '/payments', 'offline'),
-           ('assistant', f'/assistant?thread={T1}'), ('assistant-empty', '/assistant'), ('assistant-fail', f'/assistant?thread={T2}'), ('ai-usage', '/assistant?tab=usage')]
+           ('assistant', f'/assistant?thread={T1}'), ('assistant-empty', '/assistant'), ('assistant-fail', f'/assistant?thread={T2}'), ('ai-usage', '/assistant?tab=usage'),
+           # user types: the Users screen's form (a new user of a scoped type, before and after its scope; a team manager's edit) and what each type lands on
+           ('users-new', '/users', 'newuser'), ('users-new-scope', '/users', 'newscope'), ('users-edit-tm', '/users', 'edittm'),
+           ('as-board', '/?bench=as_board'), ('as-mgr', '/?bench=as_dept_manager'), ('as-coach', '/?bench=as_coach'), ('as-scout', '/?bench=as_scout'),
+           ('as-sporting', '/?bench=as_sporting'), ('as-tm', '/?bench=as_team_manager'), ('as-medical', '/?bench=as_medical'),
+           ('as-scout-deadlines', '/deadlines?bench=as_scout'), ('as-coach-squads', '/squads?bench=as_coach'), ('as-coach-player', f"/players/{SQUAD[0]['player_id']}?bench=as_coach"),
+           ('as-tm-player', f"/players/{SQUAD[1]['player_id']}?bench=as_team_manager"), ('as-scout-contracts', '/contracts?bench=as_scout')]
 async def act(pg, what):
     """What a screen does before its picture: the review list in selection mode, or its window of values taken together."""
     if what == 'select':
@@ -505,6 +535,12 @@ async def act(pg, what):
         await pg.locator('[data-tour=bell]:visible').first.click()
     elif what == 'bulk':
         await pg.get_by_role('button', name=re.compile('לאמץ את כל הערכים מהמסמך הזה')).first.click()
+    elif what in ('newuser', 'newscope'):
+        await pg.get_by_role('button', name='משתמש חדש').first.click(); await pg.wait_for_timeout(300)
+        await pg.get_by_role('radio', name=re.compile('^מנהל מחלקה')).click()
+        if what == 'newscope': await pg.get_by_role('checkbox', name=re.compile('מחלקת נוער')).click()
+    elif what == 'edittm':
+        await pg.locator('tr', has_text='tm1').get_by_role('button', name='עריכה').click()
     elif what == 'offline':
         # the screens were read online (their copies are kept, their code is loaded); then the network goes and the
         # payments screen is opened again: it shows the kept copy, the line that says from when, and the banner
@@ -531,6 +567,28 @@ PUBLIC = [('login', '/login'), ('welcome', '/welcome/bench-token')]
 # the fixture variant of the screen being taken (screens are taken one after another): ?bench=<variant> in its address
 BENCH = {'variant': 'on'}
 
+async def as_role(route, name, who, q):
+    """The database's answers for someone of another type: what his rights and his teams give him, nothing else."""
+    lv = as_access(who); deps, teams = AS[who]
+    mine = {t['id'] for t in TEAMS if t['id'] in teams or t['department_id'] in deps} if deps or teams else {t['id'] for t in TEAMS}
+    pl = {r['player_id'] for r in SQUAD if r['team_id'] in mine}
+    async def js(o): await route.fulfill(status=200, content_type='application/json', body=json.dumps(o)); return True
+    if name == 'rpc/my_access': return await js(lv)
+    if name == 'profiles' and q.get('id', [''])[0] == 'eq.' + U:
+        one = dict(PROFILE, role=who, department_ids=deps, team_ids=teams)
+        return await js(one if 'vnd.pgrst.object' in (route.request.headers.get('accept') or '') else [one])
+    if name == 'rpc/squad_list': return await js([r for r in SQUAD if r['player_id'] in pl] if lv['players'] else [])
+    if name == 'rpc/deadlines_list':
+        if not lv['deadlines']: return await js([])
+        rows = [r for r in DEADLINES if r['player_id'] in pl]
+        if not lv['contracts']: rows = [dict(r, contract_id=None, file_id=None, file_name=None, clause_id=None, data={}) for r in rows]
+        return await js(rows)
+    if name == 'rpc/review_counts' and not lv['review']: return await js({'total': 0, 'by_severity': {}})
+    if name in ('player_private', 'player_guardians') and not lv['private']: return await js(None if 'vnd.pgrst.object' in (route.request.headers.get('accept') or '') else [])
+    if name in ('players', 'team_players') and q.get('player_id', q.get('id', [''])) [0][3:] not in pl and ('id' in q or 'player_id' in q):
+        return await js(None if 'vnd.pgrst.object' in (route.request.headers.get('accept') or '') else [])
+    return None
+
 async def answer(route):
     req = route.request
     u = urlparse(req.url); q = parse_qs(u.query)
@@ -541,6 +599,9 @@ async def answer(route):
         lines = [{'t': 'start', 'thread_id': T1}, {'t': 'step', 'step': 'query'}, {'t': 'done', 'thread_id': T1, 'message': AI_MSGS[1]}]
         return await route.fulfill(status=200, content_type='application/x-ndjson', body=''.join(json.dumps(x) + '\n' for x in lines))
     name = u.path.split('/rest/v1/')[1]
+    who = BENCH['variant'][3:] if BENCH['variant'].startswith('as_') else None
+    if who:
+        if await as_role(route, name, who, q): return
     if name.startswith('rpc/'):
         out = RPC.get(name[4:])
         if name == 'rpc/sync_status':

@@ -98,7 +98,7 @@ begin
   insert into ids values ('proj', v_proj), ('owner', v_owner),
     ('admin', (public.admin_create_user('admin1', 'Admin One', 'admin')->>'id')::uuid),
     ('fin', (public.admin_create_user('fin1', 'Finance One', 'finance')->>'id')::uuid),
-    ('coach', (public.admin_create_user('coach1', 'Coach One', 'coach')->>'id')::uuid),
+    ('coach', (public.admin_create_user('coach1', 'Coach One', 'coach', null, (select array_agg(id) from public.departments))->>'id')::uuid),
     ('view', (public.admin_create_user('view1', 'Viewer One', 'observer')->>'id')::uuid);
   insert into sheet_fixture values ('רשימות.xlsx', '[
     {"sheet":"נוער","kind":"roster","key":"012345678","roster":{"full_name":"דוגמה ראשון","team":"נוער","id_number":"012345678"},

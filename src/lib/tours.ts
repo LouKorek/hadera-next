@@ -48,6 +48,7 @@ export const TOURS: TourMap = {
   users: [
     { target: 'page-actions', title: 'tour.users.1.t', body: 'tour.users.1.b' },
     { target: 'users-table', title: 'tour.users.2.t', body: 'tour.users.2.b' },
+    { target: 'users-types', title: 'tour.users.3.t', body: 'tour.users.3.b' },
   ],
   players: [
     { title: 'tour.players.1.t', body: 'tour.players.1.b' },

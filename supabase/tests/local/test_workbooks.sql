@@ -110,7 +110,7 @@ begin
   perform pg_temp.as_user(v_owner);
   v_admin := (public.admin_create_user('admin1', 'Admin One', 'admin')->>'id')::uuid;
   v_fin := (public.admin_create_user('fin1', 'Finance One', 'finance')->>'id')::uuid;
-  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach')->>'id')::uuid;
+  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach', null, (select array_agg(id) from public.departments))->>'id')::uuid;
   v_obs := (public.admin_create_user('obs1', 'Viewer One', 'observer')->>'id')::uuid;
   perform public.import_sheet_rows('lists.xls', '[
     {"sheet":"נוער","kind":"roster","key":"1","roster":{"full_name":"אלף בדיקה","team":"נוער","id_number":"000000018","birth_date":"2009-03-03"},"data":{"monthly":"1500.55","pay_months":"10","season_cost":"15005.5","signed":"כן","end":"29.2.2028","start":"1.7.2026"}},

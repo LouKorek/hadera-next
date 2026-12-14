@@ -75,7 +75,7 @@ export default function App() {
         <Route path="payments" element={<Need ok={can('payments')}><Suspense fallback={<Spinner />}><PaymentsPage /></Suspense></Need>} />
         <Route path="review" element={<Need ok={can('review')}><Suspense fallback={<Spinner />}><ReviewPage /></Suspense></Need>} />
         <Route path="liabilities" element={<Need ok={can('payments')}><Suspense fallback={<Spinner />}><LiabilitiesPage /></Suspense></Need>} />
-        <Route path="deadlines" element={<Need ok={can('contracts')}><Suspense fallback={<Spinner />}><DeadlinesPage /></Suspense></Need>} />
+        <Route path="deadlines" element={<Need ok={can('deadlines')}><Suspense fallback={<Spinner />}><DeadlinesPage /></Suspense></Need>} />
         <Route path="transfers" element={<Need ok={can('contracts')}><Suspense fallback={<Spinner />}><TransfersPage /></Suspense></Need>} />
         {/* the assistant reads with the person's own rights; the usage tab inside it is for owner and admin */}
         <Route path="assistant" element={<Need ok={can('assistant')}><Suspense fallback={<Spinner />}><AssistantPage /></Suspense></Need>} />

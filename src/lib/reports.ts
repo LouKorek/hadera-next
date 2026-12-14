@@ -13,7 +13,7 @@ export const REPORTS: ReportDef[] = [
   { id: 'pay_schedule', season: true, months: true, areas: ['payments'] },
   { id: 'paid_vs_due', season: true, months: true, areas: ['payments'] },
   { id: 'liabilities', season: true, months: false, areas: ['payments'] },
-  { id: 'deadlines', season: false, months: false, areas: ['contracts'] },
+  { id: 'deadlines', season: false, months: false, areas: ['deadlines'] },
   { id: 'missing', season: true, months: false, areas: ['contracts', 'players'] },
   { id: 'review', season: false, months: false, areas: ['review'] },
 ]
@@ -68,7 +68,9 @@ type J = Record<string, unknown>
 const arr = (x: unknown): J[] => (Array.isArray(x) ? x as J[] : [])
 
 /** The sentence of a date that needs a decision, as on the deadlines screen, in plain text. */
-export function deadlineText(r: J): string {
+export function deadlineText(r: J, limited = false): string {
+  // the dates alone (no contracts): no option holder, no clause text, no club; the kind in words
+  if (limited) return r.kind === 'contract_end' ? t('dl.s.contract_end') : r.kind === 'option' ? t('dl.s.option_plain') : t('dl.s.loan_plain')
   if (r.kind === 'contract_end') return `${t('dl.s.contract_end')}${r.ends_approx ? ` ${t('review.approx')}` : ''}`
   if (r.kind === 'option') return `${t('dl.s.option', { by: byWords(r.by as string | null) })}${r.text ? ` ${String(r.text)}` : ''}`
   const club = String(r.counter_club || t('dl.club.none'))
@@ -190,7 +192,7 @@ export function buildModel(data: J): Model {
     const cols = [col('date', 'date', 12), col('days_left', 'text', 14), col('severity', 'text', 10), col('kind', 'text', 13), col('player', 'text', 22), col('team', 'text', 13),
       col('what', 'text', 50), col('file', 'text', 28)]
     const rows: Row[] = arr(data.rows).map(r => ({ cells: [C.date(r.on_date), C.text(daysWords(Number(r.days_left))), C.text(t(`dl.sev.${r.severity}` as Key)), C.text(t(`dl.k.${r.kind}` as Key)),
-      C.text(r.player), C.text(teamName(r.team)), C.text(`${deadlineText(r)}${r.kind !== 'contract_end' && r.binding === false ? ` ${t('dl.notBinding')}` : ''}`), C.text(r.file_name)] }))
+      C.text(r.player), C.text(teamName(r.team)), C.text(`${deadlineText(r, data.limited === true)}${r.kind !== 'contract_end' && r.binding === false ? ` ${t('dl.notBinding')}` : ''}`), C.text(r.file_name)] }))
     sections.push({ name: mainName, cols, rows, empty: t('rep.empty') })
     const bs = (tot.by_severity ?? {}) as J
     summary = [{ label: t('rep.sum.dates'), value: num(Number(tot.count ?? 0)) },

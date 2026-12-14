@@ -32,7 +32,8 @@ export const NAV: NavGroup[] = [
     { to: '/contracts', label: 'nav.contracts', icon: FileSignature, stage: 4, about: 'soon.contracts', area: 'contracts' },
     { to: '/payments', label: 'nav.payments', icon: Banknote, stage: 5, about: 'soon.payments', area: 'payments' },
     { to: '/liabilities', label: 'nav.forecast', icon: TrendingUp, stage: 5, about: 'soon.forecast', area: 'payments' },
-    { to: '/deadlines', label: 'nav.deadlines', icon: CalendarClock, stage: 6, about: 'soon.deadlines', area: 'contracts' },
+    // the dates: whoever sees contracts, or the dates alone (without sums: the area 'deadlines', which the database also opens to contracts)
+    { to: '/deadlines', label: 'nav.deadlines', icon: CalendarClock, stage: 6, about: 'soon.deadlines', area: 'deadlines' },
     { to: '/documents', label: 'nav.documents', icon: FolderLock, stage: 3, about: 'soon.documents', area: 'documents' },
   ] },
   { label: 'nav.group.players', items: [
@@ -41,25 +42,26 @@ export const NAV: NavGroup[] = [
     // built from the clauses of the contract files: whoever sees contracts sees it (the area 'transfers' alone does not open contracts)
     { to: '/transfers', label: 'nav.transfers', icon: ArrowLeftRight, stage: 6, about: 'soon.transfers', area: 'contracts' },
   ] },
+  // the screens of later stages show to whoever the matrix gives their area (a coach sees training and matches coming)
   { label: 'nav.group.pro', items: [
-    { to: '/attendance', label: 'nav.attendance', icon: ClipboardCheck, stage: 0, about: 'soon.attendance' },
-    { to: '/training', label: 'nav.training', icon: Dumbbell, stage: 0, about: 'soon.training' },
-    { to: '/matches', label: 'nav.matches', icon: Swords, stage: 0, about: 'soon.matches' },
-    { to: '/physical', label: 'nav.physical', icon: Timer, stage: 0, about: 'soon.physical' },
-    { to: '/evaluations', label: 'nav.evaluations', icon: Star, stage: 0, about: 'soon.evaluations' },
-    { to: '/medical', label: 'nav.medical', icon: HeartPulse, stage: 0, about: 'soon.medical' },
+    { to: '/attendance', label: 'nav.attendance', icon: ClipboardCheck, stage: 0, about: 'soon.attendance', area: 'attendance' },
+    { to: '/training', label: 'nav.training', icon: Dumbbell, stage: 0, about: 'soon.training', area: 'training' },
+    { to: '/matches', label: 'nav.matches', icon: Swords, stage: 0, about: 'soon.matches', area: 'matches' },
+    { to: '/physical', label: 'nav.physical', icon: Timer, stage: 0, about: 'soon.physical', area: 'physical' },
+    { to: '/evaluations', label: 'nav.evaluations', icon: Star, stage: 0, about: 'soon.evaluations', area: 'evaluations' },
+    { to: '/medical', label: 'nav.medical', icon: HeartPulse, stage: 0, about: 'soon.medical', area: 'medical' },
   ] },
   { label: 'nav.group.club', items: [
     { to: '/staff', label: 'nav.staff', icon: BriefcaseBusiness, stage: 0, about: 'soon.staff', adminOnly: true },
-    { to: '/dues', label: 'nav.dues', icon: Receipt, stage: 0, about: 'soon.dues' },
-    { to: '/equipment', label: 'nav.equipment', icon: Package, stage: 0, about: 'soon.equipment' },
-    { to: '/facilities', label: 'nav.facilities', icon: MapPinned, stage: 0, about: 'soon.facilities' },
-    { to: '/parents', label: 'nav.parents', icon: MessagesSquare, stage: 0, about: 'soon.parents' },
-    { to: '/registration', label: 'nav.registration', icon: IdCard, stage: 0, about: 'soon.registration' },
-    { to: '/scouting', label: 'nav.scouting', icon: Radar, stage: 0, about: 'soon.scouting' },
+    { to: '/dues', label: 'nav.dues', icon: Receipt, stage: 0, about: 'soon.dues', area: 'dues' },
+    { to: '/equipment', label: 'nav.equipment', icon: Package, stage: 0, about: 'soon.equipment', area: 'equipment' },
+    { to: '/facilities', label: 'nav.facilities', icon: MapPinned, stage: 0, about: 'soon.facilities', area: 'facilities' },
+    { to: '/parents', label: 'nav.parents', icon: MessagesSquare, stage: 0, about: 'soon.parents', area: 'parents' },
+    { to: '/registration', label: 'nav.registration', icon: IdCard, stage: 0, about: 'soon.registration', area: 'registration' },
+    { to: '/scouting', label: 'nav.scouting', icon: Radar, stage: 0, about: 'soon.scouting', area: 'scouting' },
   ] },
   { label: 'nav.group.insights', items: [
-    { to: '/dashboards', label: 'nav.dashboards', icon: BarChart3, stage: 0, about: 'soon.dashboards' },
+    { to: '/dashboards', label: 'nav.dashboards', icon: BarChart3, stage: 0, about: 'soon.dashboards', area: 'dashboards' },
     { to: '/reports', label: 'nav.reports', icon: FileSpreadsheet, stage: 9, about: 'soon.reports', area: 'reports' },
   ] },
   { label: 'nav.group.system', items: [

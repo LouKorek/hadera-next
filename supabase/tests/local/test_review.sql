@@ -35,8 +35,11 @@ begin
   perform public.setup_owner('owner1', 'Owner One');
   select id into v_owner from public.profiles where username = 'owner1';
   perform pg_temp.as_user(v_owner);
-  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach')->>'id')::uuid;
-  v_mgr := (public.admin_create_user('mgr1', 'Manager One', 'dept_manager')->>'id')::uuid;
+  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach', null, (select array_agg(id) from public.departments))->>'id')::uuid;
+  v_mgr := (public.admin_create_user('mgr1', 'Manager One', 'dept_manager', null, (select array_agg(id) from public.departments))->>'id')::uuid;
+  -- this test's department manager keeps the levels he had before the user types (no contracts, dates or payments; the
+  -- matrix of 14.12.2026 opens them to his teams, tested in test_user_types.sql)
+  perform public.admin_set_access(v_mgr, 'contracts', 0); perform public.admin_set_access(v_mgr, 'deadlines', 0); perform public.admin_set_access(v_mgr, 'payments', 0);
   v_fin := (public.admin_create_user('fin1', 'Finance One', 'finance')->>'id')::uuid;
   v_end := to_char(current_date + 30, 'DD.MM.YYYY');
   perform public.import_sheet_rows('lists.xls', format('[

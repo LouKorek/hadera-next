@@ -13,8 +13,9 @@ import { date, t, tErr } from '../i18n'
 type KindFilter = DeadlineKind | 'all'
 const B = (s: unknown) => <bdi className="font-semibold">{String(s ?? '')}</bdi>
 
-/** What the date is, in a plain sentence. */
-function sentence(r: DeadlineRow): ReactNode {
+/** What the date is, in a plain sentence. Without contracts (the dates alone) the database sends no holder, club or text. */
+function sentence(r: DeadlineRow, limited: boolean): ReactNode {
+  if (limited) return r.kind === 'contract_end' ? t('dl.s.contract_end') : r.kind === 'option' ? t('dl.s.option_plain') : t('dl.s.loan_plain')
   const d = r.data
   if (r.kind === 'contract_end') return <>{t('dl.s.contract_end')}{d.ends_approx && <> {t('review.approx')}</>}</>
   if (r.kind === 'option') return t('dl.s.option', { by: byWords(d.by) })
@@ -25,6 +26,7 @@ function sentence(r: DeadlineRow): ReactNode {
 }
 
 function Row({ r, open, can }: { r: DeadlineRow; open: (r: DeadlineRow) => void; can: (area: string) => boolean }) {
+  const limited = !can('contracts')
   const link = 'tap-auto text-sm font-semibold text-brand hover:underline'
   return (
     <li className="flex flex-col gap-2 border-b border-line px-4 py-3.5 last:border-0 sm:flex-row sm:gap-5">
@@ -39,9 +41,9 @@ function Row({ r, open, can }: { r: DeadlineRow; open: (r: DeadlineRow) => void;
           <span className="font-bold"><bdi>{r.player_name}</bdi></span>
           {r.team_name && <span className="text-sm text-muted">· {r.team_name}</span>}
         </div>
-        <p className="mt-0.5 text-[15px] leading-relaxed">{sentence(r)}</p>
+        <p className="mt-0.5 text-[15px] leading-relaxed">{sentence(r, limited)}</p>
         {r.kind === 'option' && r.data.text && <p className="mt-0.5 break-words text-sm text-muted"><bdi>{r.data.text}</bdi></p>}
-        {r.kind !== 'contract_end' && r.data.binding === false && <p className="mt-0.5 text-sm text-muted">{t('dl.notBinding')}</p>}
+        {!limited && r.kind !== 'contract_end' && r.data.binding === false && <p className="mt-0.5 text-sm text-muted">{t('dl.notBinding')}</p>}
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
           {r.contract_id && can('contracts') && <Link to={`/contracts/${r.contract_id}`} className={link}>{t('review.toContract')}</Link>}
           {r.file_id && can('documents') && <button type="button" onClick={() => open(r)} className={link}>{t('dl.toFile')}{r.file_name && <span className="font-normal text-muted"> · <bdi>{r.file_name}</bdi></span>}</button>}
@@ -97,7 +99,7 @@ export default function DeadlinesPage() {
   const overdue = count(r => r.severity === 'overdue')
   return (
     <div>
-      <PageHeader title={t('nav.deadlines')} description={t('dl.desc')} actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
+      <PageHeader title={t('nav.deadlines')} description={can('contracts') ? t('dl.desc') : <>{t('dl.desc')} {t('dl.limited')}</>} actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
       {err && <div className="mb-3"><Alert>{err}</Alert></div>}
       {rows.length === 0 ? <Card><Empty icon={<CalendarClock size={20} />} title={t('dl.empty')}>{t('dl.emptyHint')}</Empty></Card> : (
         <>
@@ -119,7 +121,7 @@ export default function DeadlinesPage() {
               {groups.map(g => (
                 <section key={g.key}>
                   <h2 className={cx('mb-2 flex items-baseline gap-2 text-lg font-bold', g.overdue && 'text-danger')}>{g.title}<span className="num text-sm font-normal text-muted">({g.rows.length})</span></h2>
-                  <Card><ul>{g.rows.map(r => <Row key={`${r.kind}:${r.clause_id ?? r.contract_id}:${r.on_date}`} r={r} open={openFile} can={a => can(a)} />)}</ul></Card>
+                  <Card><ul>{g.rows.map(r => <Row key={`${r.kind}:${r.clause_id ?? r.contract_id ?? r.player_id}:${r.on_date}`} r={r} open={openFile} can={a => can(a)} />)}</ul></Card>
                 </section>
               ))}
             </div>

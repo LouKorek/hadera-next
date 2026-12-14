@@ -36,7 +36,7 @@ begin
   perform public.setup_owner('owner1', 'Owner One');
   select id into v_owner from public.profiles where username = 'owner1';
   perform pg_temp.as_user(v_owner);
-  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach')->>'id')::uuid;
+  v_coach := (public.admin_create_user('coach1', 'Coach One', 'coach', null, (select array_agg(id) from public.departments))->>'id')::uuid;
   v_obs := (public.admin_create_user('obs1', 'Observer One', 'observer')->>'id')::uuid;
   v_fin := (public.admin_create_user('fin1', 'Finance One', 'finance')->>'id')::uuid;
   perform public.import_sheet_rows('lists.xls', '[
