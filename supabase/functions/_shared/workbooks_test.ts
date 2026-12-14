@@ -5,7 +5,7 @@
 // in this sandbox); here the same API from the npm registry (xlsx 0.18.5, Apache-2.0) reads what the writer wrote.
 import * as SheetJSnpm from 'npm:xlsx@0.18.5'
 import { childUrl, guardWrite, isGuarded, readCell, readSystemWorkbook, safeName, WriteRefused, MAX_BYTES, type Known, type WbContent } from './workbooks.ts'
-import { colName, dateSerial, shekels, writeWorkbook, xmlText } from './xlsx_write.ts'
+import { colName, dateRule, dateSerial, shekels, writeWorkbook, xmlText } from './xlsx_write.ts'
 import { readWorkbook, type SheetJS } from './sheets.ts'
 import { runSync, type Deps, type Ticket } from './sync.ts'
 
@@ -359,4 +359,22 @@ Deno.test('nothing secret anywhere: not in the log, not in the database calls', 
     for (const s of [SECRET, TOKEN, 'Bearer']) assert(!text.includes(s), `carries ${s === SECRET ? 'the secret' : s}`)
   }
   assert(childUrl('d', 'F', 'Hadera Next').includes('Hadera%20Next'), 'names encoded')
+})
+
+// ───────── a date typed the way the workbook shows it (found on the first real edit in Excel Online, 14.12.2026) ─────────
+Deno.test('a date cell: Excel lets in a real date or the date typed as text with dots, and the reader reads both', () => {
+  const rule = dateRule('H2', dateSerial('2000-01-01'), dateSerial('2100-12-31'))
+  assert(rule.startsWith('OR(AND(ISNUMBER(H2),H2>=36526,H2<=73415),AND(ISTEXT(H2),LEN(H2)>=8,LEN(H2)<=10,'), `the rule: ${rule}`)
+  assert(!/[<&]/.test(rule.replace(/[<>]=/g, '')) && (rule.match(/\(/g) ?? []).length === (rule.match(/\)/g) ?? []).length, 'balanced, nothing to break the XML but the comparisons')
+  const contracts = BOOKS.find(b => b.kind === 'contracts')!
+  const bytes = writeWorkbook(contracts), xml = new TextDecoder().decode(bytes)        // the zip is stored, not compressed
+  assert(xml.includes('<dataValidation type="custom"') && !xml.includes('<dataValidation type="date"'), 'date cells carry the custom rule, not "a date between"')
+  const col = colName(contracts.layout.findIndex(x => x.key === 'ends_on'))
+  assert(new RegExp(`<formula1>OR\\(AND\\(ISNUMBER\\(${col}\\d+\\),${col}\\d+&gt;=36526`).test(xml), 'the rule points at the first cell of its own column')
+  for (const [typed, day] of [['31.05.2027', '2027-05-31'], ['1.6.2027', '2027-06-01'], ['31/05/2027', '2027-05-31'], ['2027-05-31', '2027-05-31']]) {
+    const d = edit(bytes, contracts.sheet, ws => { ws[ref(contracts, 'ends_on', 0)] = { t: 's', v: typed } })
+    eq(readSystemWorkbook(XLSX, buf(d), knownOf(contracts)).rows[0].cells.ends_on, day, `"${typed}" typed as text is that day`)
+  }
+  const bad = edit(bytes, contracts.sheet, ws => { ws[ref(contracts, 'ends_on', 0)] = { t: 's', v: '31.02.2027' } })
+  eq(readSystemWorkbook(XLSX, buf(bad), knownOf(contracts)).rows[0].bad.ends_on, '31.02.2027', 'an impossible date is named as typed, never guessed')
 })

@@ -162,7 +162,7 @@ export default function AppShell() {
         {/* the menu sits at the start side: on the right when the page is right to left */}
         <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 lg:block"><Sidebar bell={<Bell />} /></aside>
 
-        <header className="app-top sticky top-0 z-30 flex items-center justify-between bg-ink px-2 pb-1.5 pt-[max(.375rem,var(--safe-top))] text-white lg:hidden">
+        <header className="app-top sticky top-0 z-30 flex items-center justify-between bg-ink px-2 pb-0.5 pt-[max(.125rem,var(--safe-top))] text-white lg:hidden">
           <div className="flex items-center gap-1">
             <button onClick={() => setOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-white/10" aria-label={t('common.menu')}><Menu size={21} /></button>
             <Crest size={32} />

@@ -49,6 +49,16 @@ function findTarget(sel?: string): HTMLElement | null {
   return list.find(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }) ?? null
 }
 
+/** how much of the top of the screen is taken by what stays frozen there (the phone's bar, the screen's title row, its filters) */
+function frozenTop(target: HTMLElement): number {
+  let y = 0
+  for (const el of document.querySelectorAll<HTMLElement>('.app-top, .offline-bar, .page-head, .page-tools')) {
+    if (el.contains(target) || getComputedStyle(el).position !== 'sticky') continue
+    y += el.getBoundingClientRect().height
+  }
+  return y
+}
+
 function TourOverlay({ steps, index, onNext, onBack, onSkip }: { steps: TourStep[]; index: number; onNext: () => void; onBack: () => void; onSkip: () => void }) {
   const step = steps[index]
   const rtl = document.documentElement.dir === 'rtl'
@@ -58,7 +68,13 @@ function TourOverlay({ steps, index, onNext, onBack, onSkip }: { steps: TourStep
 
   useLayoutEffect(() => {
     const el = findTarget(step.target)
-    if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' })
+    if (el && window.innerWidth < 640) {
+      // a phone: the card takes the bottom of the screen, so the target goes right under what is frozen at the top
+      const before = el.style.scrollMarginTop
+      el.style.scrollMarginTop = `${frozenTop(el) + 12}px`
+      el.scrollIntoView({ block: 'start', inline: 'nearest' })
+      window.setTimeout(() => { el.style.scrollMarginTop = before }, 400)
+    } else if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' })
     const measure = () => setRect(findTarget(step.target)?.getBoundingClientRect() ?? null)
     measure()
     const id = window.setTimeout(measure, 350)   // after smooth scrolling settles
@@ -87,7 +103,15 @@ function TourOverlay({ steps, index, onNext, onBack, onSkip }: { steps: TourStep
   const pad = 8
   let style: CSSProperties
   if (!rect || mobile) {
-    style = mobile ? { insetInline: 12, bottom: 12 } : { insetInlineStart: (vw - W) / 2, top: Math.max(24, (vh - cardH) / 2), width: W }
+    // on a phone the card sits at the bottom; when the target is there too (the end of a page), the card goes to the top
+    let onTop = false
+    if (mobile && rect) {
+      const above = Math.min(rect.bottom, vh - 12 - cardH - 8) - Math.max(rect.top, 0)
+      const below = Math.min(rect.bottom, vh) - Math.max(rect.top, 12 + cardH + 8)
+      onTop = above < Math.min(rect.height, 64) && below > above
+    }
+    style = mobile ? (onTop ? { insetInline: 12, top: 'max(12px, calc(env(safe-area-inset-top) + 8px))' } : { insetInline: 12, bottom: 12 })
+      : { insetInlineStart: (vw - W) / 2, top: Math.max(24, (vh - cardH) / 2), width: W }
   } else {
     const below = rect.bottom + pad + 12 + cardH < vh
     const top = below ? rect.bottom + pad + 12 : Math.max(12, rect.top - pad - 12 - cardH)

@@ -66,7 +66,7 @@ for i, b in enumerate(books):
                     dv_cells.add(c.coordinate)
     ok(f'{n}: validation on exactly the editable cells ({len(editable_cells)})', dv_cells == editable_cells and len(editable_cells) > 0)
     kinds = {dv.type for dv in ws.data_validations.dataValidation}
-    ok(f'{n}: validation kinds', kinds == ({'list', 'date', 'decimal'} if b['kind'] == 'contracts' else {'decimal'}))
+    ok(f'{n}: validation kinds', kinds == ({'list', 'custom', 'decimal'} if b['kind'] == 'contracts' else {'decimal'}))
     ok(f'{n}: explanations sheet says what may be changed', any('תאים הצהובים' in str(c.value or '') for row in wb['הסברים'].iter_rows() for c in row))
     with tempfile.TemporaryDirectory() as tmp:
         r = subprocess.run(['soffice', '--headless', '--convert-to', 'csv', '--outdir', tmp, path], capture_output=True, text=True, timeout=120)

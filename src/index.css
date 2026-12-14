@@ -152,7 +152,8 @@ select option, select optgroup { color: var(--color-text); background: var(--col
      only the table scrolls, so its totals row and its scrollbar are in front of you from the first moment.
    Sticky first (no scroll handlers); logical sides only; printing puts everything back in the flow. */
 :root { --app-top: 0px; --offline-h: 0px; --head-h: 0px; --tools-h: 0px; --stick-top: calc(var(--app-top) + var(--offline-h)); }
-@media (max-width: 1023px) { :root { --app-top: calc(max(.375rem, var(--safe-top)) + 2.875rem); } }
+/* the row is 44px (a button under a finger) and 2px under it; above it the notch, or 2px */
+@media (max-width: 1023px) { :root { --app-top: calc(max(.125rem, var(--safe-top)) + 2.875rem); } }
 .app-top { height: var(--app-top); box-sizing: border-box; }
 .app-main { --page-px: 1rem; }
 @media (min-width: 640px) { .app-main { --page-px: 1.75rem; } }

@@ -122,7 +122,7 @@ export default function ReportsPage() {
       if (fmt === 'xlsx') {
         const { reportWorkbook, saveFile } = await import('../lib/excel')
         saveFile(await reportWorkbook(m), `${m.head.file_name}.xlsx`)
-        setNote({ ok: true, text: t('rep.exported', { name: `${m.head.file_name}.xlsx` }) })
+        setNote({ ok: true, text: t('rep.exported', { name: `${m.head.file_name}.xlsx`.replace(/(\d{4}-\d{2}-\d{2}\S*)$/, '\u200e$1') }) })
       } else {
         const { printReport } = await import('../lib/reportPdf')
         printReport(m)

@@ -104,13 +104,20 @@ function sqref(col: string, rows: number[]): string {
   }
   return out.join(' ')
 }
+/** What Excel lets into a date cell: a real date in the range, or the date typed as text the way the workbook shows it
+ *  (31.05.2027). An Excel set to another region (month first) reads such typing as text and would refuse it as "not a
+ *  date"; the system reads both, and refuses an impossible date itself. `cell` is the first cell of the range. */
+export function dateRule(cell: string, min: number, max: number): string {
+  const digits = `SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(${cell},".",""),"/",""),"-","")`
+  return `OR(AND(ISNUMBER(${cell}),${cell}>=${min},${cell}<=${max}),AND(ISTEXT(${cell}),LEN(${cell})>=8,LEN(${cell})<=10,ISNUMBER(VALUE(${digits}))))`
+}
 function validation(col: WbCol, ref: string): string {
   const err = (title: string, text: string) => `showErrorMessage="1" errorStyle="stop" errorTitle="${xmlText(title)}" error="${xmlText(text)}" showInputMessage="1" promptTitle="${xmlText(col.title)}" prompt="${xmlText(col.help.slice(0, 250))}"`
   switch (col.type) {
     case 'yesno': return `<dataValidation type="list" allowBlank="1" ${err('כן או לא', 'בתא הזה כותבים רק כן או לא.')} sqref="${ref}"><formula1>"כן,לא"</formula1></dataValidation>`
     case 'money': return `<dataValidation type="decimal" operator="between" allowBlank="1" ${err('סכום לא תקין', `סכום בשקלים בין ${col.min ?? '0'} ל‑${col.max}.`)} sqref="${ref}"><formula1>${col.min ?? '0'}</formula1><formula2>${col.max}</formula2></dataValidation>`
     case 'num': return `<dataValidation type="decimal" operator="between" allowBlank="1" ${err('מספר לא תקין', `מספר בין ${col.min ?? '0'} ל‑${col.max}.`)} sqref="${ref}"><formula1>${col.min ?? '0'}</formula1><formula2>${col.max}</formula2></dataValidation>`
-    case 'date': return `<dataValidation type="date" operator="between" allowBlank="1" ${err('תאריך לא תקין', 'תאריך בפורמט יום.חודש.שנה.')} sqref="${ref}"><formula1>${dateSerial(col.min ?? '2000-01-01')}</formula1><formula2>${dateSerial(col.max ?? '2100-12-31')}</formula2></dataValidation>`
+    case 'date': return `<dataValidation type="custom" allowBlank="1" ${err('תאריך לא תקין', 'כותבים תאריך עם נקודות, יום.חודש.שנה: 31.05.2027.')} sqref="${ref}"><formula1>${xmlText(dateRule(ref.split(' ')[0].split(':')[0], dateSerial(col.min ?? '2000-01-01'), dateSerial(col.max ?? '2100-12-31')))}</formula1></dataValidation>`
     default: return ''
   }
 }

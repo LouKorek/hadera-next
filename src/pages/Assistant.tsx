@@ -115,6 +115,20 @@ function ChatTab() {
   const [busy, setBusy] = useState<{ step: Step; question: string } | null>(null)
   const stop = useRef<AbortController | null>(null)
   const end = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLFormElement>(null)
+  // a phone's keyboard takes the lower part of the screen: the box that is being typed in comes back into view
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const keep = () => {
+      const f = box.current
+      if (!f || !f.contains(document.activeElement)) return
+      const over = f.getBoundingClientRect().bottom - (vv.offsetTop + vv.height)
+      if (over > 1) window.scrollBy({ top: over, behavior: 'instant' })
+    }
+    vv.addEventListener('resize', keep)
+    return () => vv.removeEventListener('resize', keep)
+  }, [])
 
   const loadThreads = useCallback(async () => {
     const { data, error } = await supabase.from('assistant_threads').select('id, title, created_at, updated_at').order('updated_at', { ascending: false }).limit(100)
@@ -212,7 +226,7 @@ function ChatTab() {
             <div ref={end} className="scroll-mb-36" />
           </div>
         )}
-        <form data-tour="ai-input" onSubmit={submit} className="sticky bottom-0 z-10 mt-6 -mx-1 bg-paper px-1 pb-[max(.5rem,var(--safe-bottom))] pt-2">
+        <form ref={box} data-tour="ai-input" onSubmit={submit} className="sticky bottom-0 z-10 mt-6 -mx-1 bg-paper px-1 pb-[max(.5rem,var(--safe-bottom))] pt-2">
           <div className="flex items-end gap-2 rounded-xl border border-line-2 bg-card p-2 focus-within:border-ink">
             <Textarea value={q} onChange={e => setQ(e.target.value)} onKeyDown={onKey} rows={2} maxLength={2000} placeholder={t('ai.placeholder')} aria-label={t('ai.placeholder')}
               className="min-h-11 resize-none border-0 focus:ring-0" disabled={!!busy} />

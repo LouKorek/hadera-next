@@ -17,3 +17,11 @@ scrolling: the page to its end, the widest table frame to its middle and sideway
 header is taller than 17% of the window (plus the filter line), when the table's header row, its first column or (where
 the screen has one) its totals row left the window, when the frame's sideways scrollbar is below the window, or when
 something covers the offline banner. The pay table has a line for every player of the squad (46), so the screens scroll.
+
+## What only a phone does
+
+`bash scripts/bench/run-phone.sh [screen,screen]` (pictures in `/tmp/hn-bench/phone`) checks, on two phones (one with a
+notch and a home bar), what a window of a phone's size does not show: a finger scrolling every wide table down and
+sideways with its header, names and totals in place; nothing of the app under the notch or the home bar; the
+assistant's box and Send button in view with the keyboard up; and every step of every screen's guided tour in view,
+clear of the tour's card and of the frozen header. It is Chrome emulating a phone, not Safari on an iPhone.
