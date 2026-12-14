@@ -233,6 +233,7 @@ def nt(n, type_, grp, sev, when, data=None, player=None, route='/review', read=F
             'player_name': pl and pl['full_name'], 'created_at': when, 'read_at': when if read else None}
 NOTIFS = [
     nt(1, 'review.new_high', 'review', 'high', ago(minutes=3), {'kind': 'paid_no_contract'}, C[4]['player_id']),
+    nt(13, 'sync.changes', 'system', 'low', ago(minutes=20), {'n': 3, 'queued': 1, 'waiting': 2}, route='/sync'),
     nt(2, 'payment.overdue', 'payments', 'high', ago(minutes=40), {'months_behind': 4, 'repeat': 0, 'balance_agorot': 320000}, C[2]['player_id'], f"/payments?player={C[2]['player_id']}"),
     nt(3, 'contract.ending', 'contracts', 'medium', ago(hours=2), {'days': 30, 'threshold': 30, 'ends_on': dplus(30), 'approx': False}, C[5]['player_id'], f"/contracts/{C[5]['id']}"),
     nt(4, 'option.deadline', 'contracts', 'high', ago(hours=5), {'days': 14, 'threshold': 14, 'deadline': dplus(14), 'by': 'club'}, C1['player_id'], '/deadlines'),
@@ -243,11 +244,13 @@ NOTIFS = [
     nt(9, 'payment.overdue', 'payments', 'high', ago(days=3), {'months_behind': 2, 'repeat': 1, 'balance_agorot': 160000}, C[7]['player_id'], f"/payments?player={C[7]['player_id']}", read=True),
     nt(10, 'reading.done', 'system', 'low', ago(days=4), {'total': 9, 'read': 7, 'failed': 2}, route='/documents', read=True),
     nt(11, 'system.error', 'system', 'high', ago(days=5), {'what': 'push', 'devices': 1}, route='/notifications', read=True),
+    nt(14, 'sync.error', 'system', 'high', ago(days=6), {'code': 'err.sync_auth', 'graph': 'AADSTS7000215', 'times': 3}, route='/sync', read=True),
     nt(12, 'contract.ending', 'contracts', 'medium', ago(days=12), {'days': 0, 'threshold': 0, 'ends_on': dplus(-12), 'approx': True}, C[3]['player_id'], f"/contracts/{C[3]['id']}", read=True),
 ]
 NTYPES = [('review.new_high', 'review', 'high', True, True), ('review.daily', 'review', 'low', True, False), ('contract.ending', 'contracts', 'medium', True, True),
           ('option.deadline', 'contracts', 'high', True, True), ('loan.ending', 'contracts', 'medium', True, True), ('payment.overdue', 'payments', 'high', True, True),
-          ('document.missing', 'documents', 'high', True, True), ('mismatch.document', 'documents', 'medium', True, False), ('reading.done', 'system', 'low', True, False), ('system.error', 'system', 'high', True, True)]
+          ('document.missing', 'documents', 'high', True, True), ('mismatch.document', 'documents', 'medium', True, False), ('reading.done', 'system', 'low', True, False), ('system.error', 'system', 'high', True, True),
+          ('sync.error', 'system', 'high', True, True), ('sync.changes', 'system', 'low', True, False)]
 NPREFS = [{'type': c, 'grp': g, 'severity': sv, 'sort': i, 'in_app': ia, 'push': (pu if c != 'review.daily' else True), 'in_app_default': ia, 'push_default': pu} for i, (c, g, sv, ia, pu) in enumerate(NTYPES)]
 NDEFAULTS = [{'type': c, 'grp': g, 'severity': sv, 'sort': i, 'admin_only': g == 'system', 'in_app': ia, 'push': (pu if c != 'mismatch.document' else True), 'in_app_type': ia, 'push_type': pu} for i, (c, g, sv, ia, pu) in enumerate(NTYPES)]
 PUSH_DEVICES = [{'id': uid(9990), 'endpoint': 'https://fcm.googleapis.com/fcm/send/bench-1', 'label': 'Android · Chrome', 'created_at': ago(days=3), 'last_ok_at': ago(hours=1), 'failed_at': None}]
@@ -287,6 +290,30 @@ USAGE = {'month': MONTH0.isoformat(), 'target_usd': 50, 'total_micro': 41800000,
          'by_user': [{'user_id': U, 'name': 'משתמש בדיקה', 'micro': 9100000, 'calls': 120}, {'user_id': uid(50), 'name': 'כספים לדוגמה', 'micro': 5400000, 'calls': 61}],
          'months': [{'month': MONTH0.isoformat(), 'total_micro': 41800000}, {'month': (MONTH0 - datetime.timedelta(days=1)).replace(day=1).isoformat(), 'total_micro': 22100000}]}
 
+# stage 9a: the SharePoint sync in three states (connected with runs, not set up, failing); the page picks one by ?bench=
+def srun(n, mode, trig, status, mins, new=0, ch=0, rm=0, up=0, dur=None, code=None, graph=None):
+    st = ago(minutes=mins)
+    return {'id': uid(8100 + n), 'kind': 'manual' if trig == 'files' else 'auto', 'mode': mode, 'trigger': trig, 'status': status, 'started_at': st, 'finished_at': None if status == 'running' else st,
+            'files_seen': 88, 'files_new': new, 'files_changed': ch, 'files_removed': rm, 'files_uploaded': up, 'duration_ms': dur, 'error': code, 'error_code': code, 'graph_code': graph}
+SYNC_SET = {'host': 'haderafc.sharepoint.com', 'site_path': '', 'library': 'Documents', 'folder': 'Hadera System', 'every_minutes': 15, 'auto_read_per_day': 10}
+STEPS_OK = [{'step': 'token', 'ok': True, 'code': None}, {'step': 'site', 'ok': True, 'code': None}, {'step': 'folder', 'ok': True, 'code': None}]
+SYNC_RUNS = [srun(1, 'sync', 'clock', 'ok', 6, 2, 1, 0, 3, 8400), srun(2, 'sync', 'clock', 'ok', 21, 0, 0, 0, 0, 2100), srun(3, 'sync', 'person', 'partial', 52, 61, 0, 0, 61, 99000, 'err.sync_budget'),
+             srun(4, 'sync', 'clock', 'ok', 45, 27, 0, 1, 27, 71000), srun(5, 'check', 'person', 'ok', 60, dur=1900), srun(6, 'sync', 'files', None, 60 * 26, 88, 0, 0, 88)]
+SYNC_STATUS = {
+    'on': {'connection': 'ok', 'set_up': True, 'missing': [], 'not_set_up_at': None, 'last_ok_at': ago(minutes=6), 'last_sync_at': ago(minutes=6), 'last_manual_at': ago(hours=26),
+           'last_error_code': None, 'last_graph_code': None, 'fail_streak': 0, 'last_check': STEPS_OK, 'checked_at': ago(minutes=60), 'running': None,
+           'next_run_at': ago(minutes=-9), 'can_edit': True, 'settings': SYNC_SET, 'read_today': 7, 'read_waiting': 2, 'runs': SYNC_RUNS},
+    'off': {'connection': 'not_configured', 'set_up': False, 'missing': ['tenant', 'secret'], 'not_set_up_at': ago(minutes=12), 'last_ok_at': None, 'last_sync_at': None, 'last_manual_at': ago(hours=26),
+            'last_error_code': 'err.sync_not_set_up', 'last_graph_code': None, 'fail_streak': 0, 'last_check': [{'step': 'token', 'ok': False, 'code': 'err.sync_not_set_up'}, {'step': 'site', 'ok': None, 'code': None}, {'step': 'folder', 'ok': None, 'code': None}],
+            'checked_at': ago(minutes=12), 'running': None, 'next_run_at': ago(minutes=-48), 'can_edit': True, 'settings': SYNC_SET, 'read_today': 0, 'read_waiting': 0,
+            'runs': [srun(7, 'check', 'person', 'not_set_up', 12, dur=400, code='err.sync_not_set_up'), SYNC_RUNS[-1]]},
+    'failing': {'connection': 'error', 'set_up': True, 'missing': [], 'not_set_up_at': None, 'last_ok_at': ago(hours=3), 'last_sync_at': ago(hours=3), 'last_manual_at': ago(hours=26),
+                'last_error_code': 'err.sync_auth', 'last_graph_code': 'AADSTS7000215', 'fail_streak': 4,
+                'last_check': [{'step': 'token', 'ok': False, 'code': 'err.sync_auth'}, {'step': 'site', 'ok': None, 'code': None}, {'step': 'folder', 'ok': None, 'code': None}], 'checked_at': ago(minutes=20),
+                'running': {'id': uid(8199), 'mode': 'sync', 'trigger': 'clock', 'started_at': ago(minutes=1), 'files_seen': 34, 'files_uploaded': 5, 'steps': None},
+                'next_run_at': None, 'can_edit': True, 'settings': SYNC_SET, 'read_today': 10, 'read_waiting': 4,
+                'runs': [srun(9, 'sync', 'clock', 'failed', 15 * i, dur=1200, code='err.sync_auth', graph='AADSTS7000215') for i in range(1, 5)] + SYNC_RUNS[:3]},
+}
 RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
        'payments_table': PAY, 'payment_add': uid(39999), 'payment_delete': None, 'payments_build': {'payments': 37},
        'review_list': REVIEW, 'review_counts': REVIEW_COUNTS, 'review_decide': {'id': uid(9501), 'status': 'done'}, 'review_build': {'found': 16, 'gone': 0},
@@ -297,6 +324,7 @@ RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUA
        'notification_prefs_get': NPREFS, 'notification_pref_set': {'type': 'review.daily', 'in_app': True, 'push': True}, 'notification_defaults_get': NDEFAULTS, 'notification_defaults_set': None,
        'push_devices': PUSH_DEVICES, 'push_public_key': 'B' + 'A' * 86, 'push_subscribe': uid(9990), 'push_unsubscribe': True, 'push_test': 1,
        'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'},
+       'sync_status': SYNC_STATUS['on'], 'sync_request': {'status': 'started', 'run_id': uid(8199)}, 'sync_check': {'status': 'started', 'run_id': uid(8199)}, 'sync_settings_set': SYNC_SET,
        'ai_usage_summary': USAGE, 'ai_budget_set': {'target_usd': 50}, 'assistant_thread_rename': None, 'assistant_thread_delete': None}
 def jwt():
     b = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
@@ -304,7 +332,7 @@ def jwt():
 AUTH_USER = {'id': U, 'aud': 'authenticated', 'role': 'authenticated', 'email': 'bench@users.haderanext.app', 'app_metadata': {}, 'user_metadata': {}, 'created_at': '2026-12-01T10:00:00Z'}
 SESSION = {'access_token': jwt(), 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(time.time()) + 86400 * 30, 'refresh_token': 'bench', 'user': AUTH_USER}
 SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('player', f"/players/{P0['player_id']}"), ('squads', '/squads'), ('settings', '/settings'),
-           ('files', '/files'), ('sync', '/sync'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('contract-drafts', '/contracts/drafts'), ('contract-draft', f"/contracts/drafts/{uid(5001)}"),
+           ('files', '/files'), ('sync', '/sync'), ('sync-off', '/sync?bench=off'), ('sync-failing', '/sync?bench=failing'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('contract-drafts', '/contracts/drafts'), ('contract-draft', f"/contracts/drafts/{uid(5001)}"),
            ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('payments', '/payments'), ('liabilities', '/liabilities'), ('review', '/review'),
            ('review-select', '/review', 'select'), ('review-bulk', '/review', 'bulk'), ('deadlines', '/deadlines'), ('transfers', '/transfers'),
            ('notifications', '/notifications'), ('notif-prefs-off', '/notifications?tab=prefs', 'push:off'), ('notif-prefs-on', '/notifications?tab=prefs', 'push:on'),
@@ -335,6 +363,8 @@ PUSH_FAKE = """(() => { const st = '%s';
   Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => reg, configurable: true });
 })()"""
 PUBLIC = [('login', '/login'), ('welcome', '/welcome/bench-token')]
+# the fixture variant of the screen being taken (screens are taken one after another): ?bench=<variant> in its address
+BENCH = {'variant': 'on'}
 
 async def answer(route):
     req = route.request
@@ -348,6 +378,8 @@ async def answer(route):
     name = u.path.split('/rest/v1/')[1]
     if name.startswith('rpc/'):
         out = RPC.get(name[4:])
+        if name == 'rpc/sync_status':
+            out = SYNC_STATUS.get(BENCH['variant'], out)
         if name == 'rpc/clauses_list':
             arg = json.loads(req.post_data or '{}').get('p_contract')
             if arg: out = [k for k in out if k['contract_id'] == arg]
@@ -379,6 +411,7 @@ async def main():
                     pg.on('console', lambda m, errs=errs: errs.append(m.text) if m.type == 'error' and 'accounts.google' not in m.text and 'ERR_' not in m.text else None)
                     pg.on('pageerror', lambda e, errs=errs: errs.append(str(e)))
                     if todo and todo[0].startswith('push:'): await pg.add_init_script(PUSH_FAKE % todo[0][5:])
+                    vm = re.search(r'[?&]bench=(\w+)', path); BENCH['variant'] = vm.group(1) if vm else 'on'
                     await pg.goto(BASE + path); await pg.wait_for_timeout(900)
                     if todo and not todo[0].startswith('push:'): await act(pg, todo[0])
                     m = await pg.evaluate("""() => { const w = innerWidth; const wide = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > w + 1 || r.left < -1) && !e.closest('.scroll-x, [data-scroll-x], table') && getComputedStyle(e).position !== 'fixed' }).slice(0, 3).map(e => e.tagName + '.' + String(e.className).slice(0, 60));

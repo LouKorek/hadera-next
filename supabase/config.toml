@@ -17,3 +17,9 @@ verify_jwt = false
 # against the project's signing keys (JWKS) inside the function, so the gateway check is off (as @supabase/server asks).
 [functions.assistant]
 verify_jwt = false
+
+# Reads the club's SharePoint folder (read only). Called by the database (pg_net, with a single-use ticket per run), never
+# by a browser. Needs MS_TENANT_ID, MS_CLIENT_ID and MS_CLIENT_SECRET as function secrets; without them it answers
+# "not set up yet".
+[functions.sharepoint-sync]
+verify_jwt = false

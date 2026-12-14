@@ -1,65 +1,235 @@
-import { useEffect, useState } from 'react'
+// The SharePoint sync: is the connection set up, working or failing (and what to do), when the last and the next sync
+// are, the check of the connection step by step, the contracts sent to reading, the recent runs and the settings.
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CloudOff, RefreshCcw, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, CircleDashed, CloudOff, FileText, FolderSync, PlugZap, RefreshCcw, TriangleAlert, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { Badge, Card, PageHeader, ScrollX, Spinner, Td, Th, cx } from '../components/ui'
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, PHONE, ScrollX, Spinner, Td, Th, cx, useMedia } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
-import { date, t } from '../i18n'
+import { fill } from '../lib/review'
+import { date, hasKey, num, t, tErr, type Key } from '../i18n'
 
-interface State { connection: 'not_configured' | 'ok' | 'error'; last_sync_at: string | null; last_manual_at: string | null; last_error: string | null }
-interface Run { id: string; kind: string; started_at: string; finished_at: string | null; files_seen: number; files_new: number; files_changed: number; rows_read: number; error: string | null }
-const when = (iso: string | null) => iso ? `${date(iso)} ${new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : ''
+type Conn = 'not_configured' | 'ok' | 'error'
+interface Step { step: 'token' | 'site' | 'folder'; ok: boolean | null; code: string | null }
+interface Run {
+  id: string; kind: string; mode: 'sync' | 'check'; trigger: 'files' | 'clock' | 'person'; status: 'running' | 'ok' | 'partial' | 'failed' | 'not_set_up' | null
+  started_at: string; finished_at: string | null; files_seen: number; files_new: number; files_changed: number; files_removed: number; files_uploaded: number
+  duration_ms: number | null; error: string | null; error_code: string | null; graph_code: string | null
+}
+interface Settings { host: string; site_path: string; library: string; folder: string; every_minutes: number; auto_read_per_day: number }
+interface Status {
+  connection: Conn; set_up: boolean; missing: ('tenant' | 'client' | 'secret')[]; not_set_up_at: string | null; last_ok_at: string | null; last_sync_at: string | null
+  last_manual_at: string | null; last_error_code: string | null; last_graph_code: string | null; fail_streak: number; last_check: Step[] | null; checked_at: string | null
+  running: { id: string; mode: 'sync' | 'check'; trigger: string; started_at: string; files_seen: number; files_uploaded: number; steps: Step[] | null } | null
+  next_run_at: string | null; can_edit: boolean; settings: Settings; read_today: number; read_waiting: number; runs: Run[]
+}
+
+const hm = (iso: string) => new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+const when = (iso: string | null) => iso ? `${date(iso)} ${hm(iso)}` : ''
+const code = (c: string | null) => (c ?? '').replace(/^err\.sync_/, '').replace(/^err\./, '')
+const errTitle = (c: string | null) => { const k = `syncerr.${code(c)}`; return hasKey(k) ? t(k) : t('syncerr.unknown') }
+const errFix = (c: string | null) => { const k = `syncfix.${code(c)}`; return hasKey(k) ? t(k) : t('syncfix.unknown') }
+function duration(ms: number | null): string {
+  if (ms == null) return '–'
+  const s = Math.max(1, Math.round(ms / 1000))
+  return s < 90 ? t('sync.sec', { n: s }) : t('sync.min', { n: Math.round(s / 60) })
+}
+function how(r: Run): string { return t(r.mode === 'check' ? 'sync.how.check' : r.trigger === 'files' ? 'sync.how.files' : r.trigger === 'clock' ? 'sync.how.clock' : 'sync.how.person') }
+/** The badge of a run, and for a failed one the reason in words */
+function result(r: Run): [string, 'good' | 'warn' | 'bad' | 'info' | 'neutral', string | null] {
+  if (r.status === null) return r.error ? [t('sync.res.unfinished'), 'warn', null] : r.finished_at ? [t('sync.res.done'), 'good', null] : [t('sync.res.unfinished'), 'warn', null]
+  if (r.status === 'failed') return [t('sync.res.failed'), 'bad', errTitle(r.error_code)]
+  return [t(`sync.res.${r.status}` as Key), r.status === 'ok' ? 'good' : r.status === 'running' ? 'info' : r.status === 'partial' ? 'info' : 'warn', null]
+}
+
+function StepRow({ s, folder }: { s: Step; folder: string }) {
+  const Icon = s.ok === true ? CheckCircle2 : s.ok === false ? XCircle : CircleDashed
+  return (
+    <li className="flex items-start gap-3 py-2.5">
+      <Icon size={20} className={cx('mt-0.5 shrink-0', s.ok === true ? 'text-good' : s.ok === false ? 'text-danger' : 'text-muted')} />
+      <div className="min-w-0">
+        <div className="font-semibold">{s.step === 'folder' ? t('sync.step.folder', { folder }) : t(`sync.step.${s.step}`)}</div>
+        <div className={cx('text-sm', s.ok === false ? 'text-danger' : 'text-muted')}>{s.ok === true ? t('sync.step.ok') : s.ok === false ? errTitle(s.code) : t('sync.step.wait')}</div>
+      </div>
+    </li>
+  )
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return <div><dt className="text-sm text-muted">{label}</dt><dd className="font-bold">{children}</dd></div>
+}
+
+function SettingsCard({ s, onSaved }: { s: Status; onSaved: () => void }) {
+  const [folder, setFolder] = useState(s.settings.folder)
+  const [every, setEvery] = useState(String(s.settings.every_minutes))
+  const [reads, setReads] = useState(String(s.settings.auto_read_per_day))
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setMsg(null)
+    const p: Record<string, string | number> = {}
+    if (folder.trim() !== s.settings.folder) p.folder = folder.trim()
+    if (Number(every) !== s.settings.every_minutes) p.every_minutes = Number(every)
+    if (Number(reads) !== s.settings.auto_read_per_day) p.auto_read_per_day = Number(reads)
+    const { error } = Object.keys(p).length ? await supabase.rpc('sync_settings_set', { p }) : { error: null }
+    setBusy(false)
+    if (error) { setMsg({ ok: false, text: tErr(error) }); return }
+    setMsg({ ok: true, text: t('sync.set.saved') }); onSaved()
+  }
+  const ro = !s.can_edit
+  return (
+    <Card data-tour="sync-settings" className="p-5">
+      <h2 className="mb-1 text-lg font-bold">{t('sync.set.title')}</h2>
+      <p className="mb-4 text-[15px] text-muted">{t('sync.set.where')}: {fill('sync.set.whereVal', { library: <bdi dir="ltr">{s.settings.library}</bdi>, host: <bdi dir="ltr">{s.settings.host + (s.settings.site_path ? '/' + s.settings.site_path : '')}</bdi> })}</p>
+      <form onSubmit={save} className="grid gap-4 md:grid-cols-3">
+        <Field label={t('sync.set.folder')} hint={t('sync.set.folderHint')}><Input dir="auto" value={folder} disabled={ro} onChange={e => setFolder(e.target.value)} /></Field>
+        <Field label={t('sync.set.every')} hint={t('sync.set.everyHint')}><Input type="number" inputMode="numeric" min={5} max={1440} className="num" value={every} disabled={ro} onChange={e => setEvery(e.target.value)} /></Field>
+        <Field label={t('sync.set.reads')} hint={t('sync.set.readsHint')}><Input type="number" inputMode="numeric" min={0} max={200} className="num" value={reads} disabled={ro} onChange={e => setReads(e.target.value)} /></Field>
+        <div className="flex flex-wrap items-center gap-3 md:col-span-3">
+          {ro ? <p className="text-sm text-muted">{t('sync.set.onlyAdmins')}</p> : <Button type="submit" variant="primary" loading={busy}>{t('common.save')}</Button>}
+          {msg && <span className={cx('text-sm font-semibold', msg.ok ? 'text-good' : 'text-danger')} role="status">{msg.text}</span>}
+        </div>
+      </form>
+    </Card>
+  )
+}
 
 export default function SyncPage() {
-  const [state, setState] = useState<State | null | undefined>(undefined)
-  const [runs, setRuns] = useState<Run[]>([])
-  useEffect(() => {
-    Promise.all([
-      supabase.from('sync_state').select('connection, last_sync_at, last_manual_at, last_error').maybeSingle(),
-      supabase.from('sync_runs').select('id, kind, started_at, finished_at, files_seen, files_new, files_changed, rows_read, error').order('started_at', { ascending: false }).limit(30),
-    ]).then(([s, r]) => { setRuns((r.data as Run[]) ?? []); setState((s.data as State) ?? null) })
+  const [s, setS] = useState<Status | null>(null)
+  const [loadErr, setLoadErr] = useState(false)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const [asking, setAsking] = useState<'sync' | 'check' | null>(null)
+  const phone = useMedia(PHONE)
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('sync_status')
+    if (error || !data) { setLoadErr(true); return }
+    setLoadErr(false); setS(data as Status)
   }, [])
-  if (state === undefined) return <Spinner />
-  const conn = state?.connection ?? 'not_configured'
-  const Icon = conn === 'ok' ? RefreshCcw : conn === 'error' ? TriangleAlert : CloudOff
+  useEffect(() => { load() }, [load])
+  // while a run works, the screen follows it
+  useEffect(() => {
+    if (!s?.running) return
+    const id = window.setInterval(load, 4000)
+    return () => window.clearInterval(id)
+  }, [s?.running, load])
+
+  async function ask(mode: 'sync' | 'check') {
+    setAsking(mode); setNote(null)
+    const { error } = await supabase.rpc(mode === 'sync' ? 'sync_request' : 'sync_check')
+    setAsking(null)
+    setNote(error ? { ok: false, text: tErr(error) } : { ok: true, text: t(mode === 'sync' ? 'sync.started' : 'sync.checkStarted') })
+    load()
+  }
+
+  if (!s) return loadErr ? <Card className="p-5"><Alert>{t('sync.loadErr')}</Alert><Button className="mt-3" onClick={load}>{t('sync.retry')}</Button></Card> : <Spinner />
+  const notSetUp = s.connection === 'not_configured' && (s.not_set_up_at != null || s.missing.length > 0)
+  const unknown = s.connection === 'not_configured' && !notSetUp
+  const Icon = s.connection === 'ok' ? RefreshCcw : s.connection === 'error' ? TriangleAlert : notSetUp ? CloudOff : PlugZap
+  const checking = s.running?.mode === 'check'
+  const steps: Step[] = (checking ? s.running?.steps : s.last_check) ?? [{ step: 'token', ok: null, code: null }, { step: 'site', ok: null, code: null }, { step: 'folder', ok: null, code: null }]
+  const next: ReactNode = s.next_run_at && !s.running ? (notSetUp ? t('sync.nextAfterSetup') : new Date(s.next_run_at).getTime() - Date.now() < 60_000 ? t('sync.nextSoon')
+    : fill('sync.nextAbout', { time: <span className="num">{date(s.next_run_at) === date(new Date().toISOString()) ? hm(s.next_run_at) : when(s.next_run_at)}</span> })) : null
   return (
     <div>
       <PageHeader eyebrow={t('nav.group.system')} title={t('sync.title')} description={t('sync.desc')}
-        actions={<HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />} />
-      <Card data-tour="sync-state" className={cx('p-5 sm:p-6', conn !== 'ok' && 'border-warn/40 bg-warn-soft/40')}>
+        actions={<><HelpButton className="hidden border border-line-2 bg-card text-text hover:border-text/40 lg:flex" />
+          {s.can_edit && <>
+            <Button onClick={() => ask('check')} loading={asking === 'check'} disabled={!!s.running}><PlugZap size={16} />{t('sync.check')}</Button>
+            <Button variant="primary" onClick={() => ask('sync')} loading={asking === 'sync'} disabled={!!s.running}><FolderSync size={16} />{t('sync.now')}</Button>
+          </>}</>} />
+      {note && <div className="mb-4"><Alert tone={note.ok ? 'good' : 'bad'}>{note.text}</Alert></div>}
+
+      <Card data-tour="sync-state" className={cx('p-5 sm:p-6', s.connection === 'error' ? 'border-danger/40 bg-danger-soft/30' : s.connection !== 'ok' && 'border-warn/40 bg-warn-soft/40')}>
         <div className="flex items-start gap-3">
-          <div className={cx('flex h-11 w-11 shrink-0 items-center justify-center rounded-full', conn === 'ok' ? 'bg-good-soft text-good' : 'bg-warn-soft text-warn')}><Icon size={21} /></div>
-          <div className="min-w-0">
-            <h2 className="text-xl font-bold">{t(conn === 'ok' ? 'sync.on.title' : conn === 'error' ? 'sync.err.title' : 'sync.off.title')}</h2>
-            {conn === 'not_configured' && <p className="mt-1.5 max-w-3xl text-[15.5px] leading-relaxed">{t('sync.off.body')}</p>}
-            {conn === 'error' && state?.last_error && <p className="mt-1.5 text-[15.5px]"><bdi>{state.last_error}</bdi></p>}
+          <div className={cx('flex h-11 w-11 shrink-0 items-center justify-center rounded-full', s.connection === 'ok' ? 'bg-good-soft text-good' : s.connection === 'error' ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn')}><Icon size={21} /></div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-bold">{t(s.connection === 'ok' ? 'sync.on.title' : s.connection === 'error' ? 'sync.err.title' : notSetUp ? 'sync.off.title' : 'sync.unknown.title')}</h2>
+            {s.connection === 'ok' && <p className="mt-1.5 max-w-3xl text-[15.5px] leading-relaxed">{t('sync.on.body', { n: s.settings.every_minutes })}</p>}
+            {unknown && <p className="mt-1.5 max-w-3xl text-[15.5px] leading-relaxed">{t('sync.unknown.body')}</p>}
+            {notSetUp && <>
+              <p className="mt-1.5 max-w-3xl text-[15.5px] leading-relaxed">{t('sync.off.body')}</p>
+              {s.missing.length > 0 && <div className="mt-3"><p className="font-semibold">{t('sync.off.missing')}</p>
+                <ul className="mt-1 list-disc space-y-0.5 ps-5 text-[15px]">{s.missing.map(m => <li key={m}>{t(`sync.miss.${m}`)}</li>)}</ul></div>}
+              <p className="mt-3 max-w-3xl text-[15px] leading-relaxed">{t('sync.off.todo')}</p>
+            </>}
+            {s.connection === 'error' && <div className="mt-1.5 max-w-3xl text-[15.5px] leading-relaxed">
+              <p className="font-semibold">{errTitle(s.last_error_code)}{s.fail_streak > 1 && <span className="font-normal text-muted"> · {t('sync.err.times', { n: s.fail_streak })}</span>}</p>
+              <p className="mt-1"><span className="font-semibold">{t('sync.err.todo')}</span> {errFix(s.last_error_code)}</p>
+              {s.last_graph_code && <p className="mt-1 text-sm text-muted">{t('sync.err.code')} <bdi dir="ltr" className="font-mono">{s.last_graph_code}</bdi></p>}
+            </div>}
+            {s.running && <div className="mt-4 flex items-center gap-2 rounded-lg bg-card/70 px-3 py-2 text-[15px]" role="status">
+              <RefreshCcw size={16} className="shrink-0 animate-spin text-brand" />
+              <span>{checking ? t('sync.checking') : <><b>{t('sync.running.title')}.</b> {t('sync.running.body', { seen: num(s.running.files_seen), stored: num(s.running.files_uploaded) })}</>}</span>
+            </div>}
             <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-2 text-[15px]">
-              <div><dt className="text-sm text-muted">{t('sync.lastManual')}</dt><dd className="font-bold"><span className="num">{when(state?.last_manual_at ?? null) || t('sync.never')}</span></dd></div>
-              {conn !== 'not_configured' && <div><dt className="text-sm text-muted">{t('sync.lastAuto')}</dt><dd className="font-bold"><span className="num">{when(state?.last_sync_at ?? null) || t('sync.never')}</span></dd></div>}
+              <Fact label={t('sync.lastAuto')}><span className="num">{when(s.last_sync_at) || t('sync.never')}</span></Fact>
+              {next && <Fact label={t('sync.nextRun')}>{next}</Fact>}
+              <Fact label={t('sync.lastManual')}><span className="num">{when(s.last_manual_at) || t('sync.never')}</span></Fact>
             </dl>
-            <Link to="/files" className="mt-4 inline-flex h-10 items-center rounded-lg border border-line-2 bg-card px-4 text-sm font-semibold hover:border-text/40">{t('sync.toFiles')}</Link>
           </div>
         </div>
       </Card>
-      <Card className="mt-5 p-5">
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <Card data-tour="sync-check" className="p-5">
+          <h2 className="text-lg font-bold">{t('sync.steps')}</h2>
+          {!checking && !s.last_check ? <p className="mt-2 text-[15px] text-muted">{t('sync.noCheck')}</p> : <>
+            <ul className="mt-1 divide-y divide-line">{steps.map(x => <StepRow key={x.step} s={x} folder={s.settings.folder} />)}</ul>
+            {!checking && s.checked_at && <p className="mt-1 text-sm text-muted">{fill('sync.checkedAt', { when: <span className="num">{when(s.checked_at)}</span> })}</p>}
+          </>}
+        </Card>
+        <Card data-tour="sync-read" className="p-5">
+          <h2 className="text-lg font-bold">{t('sync.read.title')}</h2>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{t('sync.read.body', { n: s.settings.auto_read_per_day })}</p>
+          <dl className="mt-3 flex flex-wrap gap-x-10 gap-y-2 text-[15px]">
+            <Fact label={t('sync.read.today')}><span className="num">{num(s.read_today)} / {num(s.settings.auto_read_per_day)}</span></Fact>
+            <Fact label={t('sync.read.waiting')}><span className={cx('num', s.read_waiting > 0 && 'text-warn')}>{num(s.read_waiting)}</span></Fact>
+          </dl>
+          <Link to="/documents" className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg border border-line-2 bg-card px-4 text-sm font-semibold hover:border-text/40"><FileText size={16} />{t('sync.read.go')}</Link>
+        </Card>
+      </div>
+
+      <Card data-tour="sync-runs" className="mt-5 p-5">
         <h2 className="mb-3 text-lg font-bold">{t('sync.runs')}</h2>
-        {runs.length === 0 ? <p className="text-muted">{t('sync.noRuns')}</p> : (
+        {s.runs.length === 0 ? <p className="text-muted">{t('sync.noRuns')}</p> : phone ? (
+          <ul className="divide-y divide-line">
+            {s.runs.map(r => { const [label, tone, why] = result(r); return (
+              <li key={r.id} className="py-3">
+                <div className="flex items-center justify-between gap-2"><span className="num font-semibold">{when(r.started_at)}</span><Badge tone={tone}>{label}</Badge></div>
+                <div className="mt-1 text-sm text-muted">{how(r)} · <span className="num">{duration(r.duration_ms)}</span></div>
+                {why && <div className="mt-0.5 text-sm text-danger">{why}</div>}
+                {r.mode === 'sync' && <div className="mt-0.5 text-sm">{fill('sync.counts', { n: <span className="num">{num(r.files_new)}</span>, c: <span className="num">{num(r.files_changed)}</span>,
+                  r: <span className="num">{num(r.files_removed)}</span>, s: <span className="num">{num(r.files_uploaded)}</span> })}</div>}
+              </li>) })}
+          </ul>
+        ) : (
           <ScrollX className="rounded-lg border border-line">
-            <table className="w-full min-w-[640px] text-[14.5px]">
-              <thead className="bg-paper/70"><tr><Th>{t('sync.when')}</Th><Th>{t('sync.how')}</Th><Th>{t('sync.seen')}</Th><Th>{t('sync.new')}</Th><Th>{t('sync.changed')}</Th><Th>{t('sync.rows')}</Th><Th>{t('sync.result')}</Th></tr></thead>
+            <table className="w-full min-w-[720px] text-[14.5px]">
+              <thead className="bg-paper/70"><tr><Th>{t('sync.when')}</Th><Th>{t('sync.how')}</Th><Th>{t('sync.new')}</Th><Th>{t('sync.changed')}</Th><Th>{t('sync.removed')}</Th><Th>{t('sync.stored')}</Th><Th>{t('sync.dur')}</Th><Th>{t('sync.result')}</Th></tr></thead>
               <tbody>
-                {runs.map(r => (
+                {s.runs.map(r => { const [label, tone, why] = result(r); const counts = r.mode === 'sync'; return (
                   <tr key={r.id} className="border-t border-line">
-                    <Td><span className="num">{when(r.started_at)}</span></Td><Td>{t(r.kind === 'manual' ? 'sync.manual' : 'sync.auto')}</Td>
-                    <Td><span className="num">{r.files_seen}</span></Td><Td><span className="num">{r.files_new}</span></Td><Td><span className="num">{r.files_changed}</span></Td><Td><span className="num">{r.rows_read}</span></Td>
-                    <Td>{r.error ? <Badge tone="bad"><bdi>{r.error}</bdi></Badge> : r.finished_at ? <Badge tone="good">{t('sync.ok')}</Badge> : <Badge tone="warn">{t('sync.running')}</Badge>}</Td>
-                  </tr>
-                ))}
+                    <Td><span className="num whitespace-nowrap">{when(r.started_at)}</span></Td><Td>{how(r)}</Td>
+                    <Td><span className="num">{counts ? num(r.files_new) : '–'}</span></Td><Td><span className="num">{counts ? num(r.files_changed) : '–'}</span></Td>
+                    <Td><span className="num">{counts ? num(r.files_removed) : '–'}</span></Td><Td><span className="num">{counts ? num(r.files_uploaded) : '–'}</span></Td>
+                    <Td><span className="num whitespace-nowrap">{duration(r.duration_ms)}</span></Td>
+                    <Td><Badge tone={tone}>{label}</Badge>{why && <div className="mt-1 text-sm text-danger">{why}</div>}</Td>
+                  </tr>) })}
               </tbody>
             </table>
           </ScrollX>
         )}
       </Card>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-3">
+        <div className="lg:col-span-2"><SettingsCard key={JSON.stringify(s.settings)} s={s} onSaved={load} /></div>
+        <Card data-tour="sync-manual" className="p-5">
+          <h2 className="text-lg font-bold">{t('sync.manual.title')}</h2>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{t('sync.manual.body')}</p>
+          <Link to="/files" className="mt-4 inline-flex h-10 items-center rounded-lg border border-line-2 bg-card px-4 text-sm font-semibold hover:border-text/40">{t('sync.toFiles')}</Link>
+        </Card>
+      </div>
     </div>
   )
 }

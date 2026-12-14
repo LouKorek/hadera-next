@@ -1,11 +1,7 @@
 // The first load, through the browser: the folder's list goes to the database, new and changed files go to the private
 // store, the Excel sheets are read here with the same reader the sync function uses, and each contract finds its player.
 import { supabase } from './supabase'
-import { parseWorkbook, type Cell, type Parsed } from '../../supabase/functions/_shared/sheets'
-
-// SheetJS is published by its makers on their own address, not on the package registry; the version is fixed.
-const SHEETJS = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs'
-interface SheetJS { read(data: ArrayBuffer, opts: { cellDates: boolean }): { SheetNames: string[]; Sheets: Record<string, unknown> }; utils: { sheet_to_json(ws: unknown, opts: { header: 1; raw: boolean; defval: null }): Cell[][] } }
+import { orderSheets, readWorkbook, SHEETJS_URL, type Parsed, type SheetJS } from '../../supabase/functions/_shared/sheets'
 
 export type Step = 'register' | 'upload' | 'sheets' | 'link' | 'done' | 'failed'
 export interface Progress { step: Step; done: number; total: number }
@@ -54,21 +50,14 @@ export async function loadFolder(list: File[], opts: { root: string | null; team
   opts.onProgress({ step: 'sheets', done: 0, total: sheets.length })
   if (sheets.length) {
     let XLSX: SheetJS
-    try { XLSX = await import(/* @vite-ignore */ SHEETJS) as SheetJS } catch { return finish(reg.run_id, { ...sum, fatal: 'load.reader' }, 0) }
+    try { XLSX = await import(/* @vite-ignore */ SHEETJS_URL) as SheetJS } catch { return finish(reg.run_id, { ...sum, fatal: 'load.reader' }, 0) }
     const parsed: { r: Reg; p: Parsed }[] = []
     for (const r of sheets) {
-      try {
-        const wb = XLSX.read(await byPath.get(r.path)!.arrayBuffer(), { cellDates: true })
-        const all: Record<string, Cell[][]> = {}
-        for (const n of wb.SheetNames) all[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })
-        parsed.push({ r, p: parseWorkbook(all, opts.teams, opts.seasonStartYear) })
-      } catch { sum.errors.push(r.path) }
+      try { parsed.push({ r, p: readWorkbook(XLSX, await byPath.get(r.path)!.arrayBuffer(), opts.teams, opts.seasonStartYear) }) } catch { sum.errors.push(r.path) }
     }
     // the squad lists (with the association's numbers) first, so the pay sheets find players that already exist
-    const weight = (p: Parsed) => p.rows.filter(x => x.kind === 'roster').length * 2 + p.rows.filter(x => x.kind === 'cards').length
-    parsed.sort((a, b) => weight(b.p) - weight(a.p))
     let n = 0
-    for (const x of parsed) {
+    for (const x of orderSheets(parsed)) {
       const res = await supabase.rpc('import_sheet_rows', { p_file: x.r.path, p_rows: x.p.rows })
       if (res.error) sum.errors.push(x.r.path)
       else { sum.rows += x.p.rows.length; sum.players = (res.data as { players: number }).players; await supabase.rpc('files_sheet_read', { p_id: x.r.id, p_rows: x.p.rows.length }) }

@@ -117,3 +117,25 @@ export function parseWorkbook(sheets: Record<string, Cell[][]>, teams: string[],
   }
   return out
 }
+
+// ───────── one way to open a workbook, for the manual load (browser) and the sync (Edge Function) ─────────
+/** SheetJS is published by its makers on their own address, not on the package registry; the version is fixed. */
+export const SHEETJS_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs'
+export interface SheetJS {
+  read(data: ArrayBuffer, opts: { cellDates: boolean }): { SheetNames: string[]; Sheets: Record<string, unknown> }
+  utils: { sheet_to_json(ws: unknown, opts: { header: 1; raw: boolean; defval: null }): Cell[][] }
+}
+/** A workbook's bytes to the rows the database takes: every sheet as plain rows, then parseWorkbook. */
+export function readWorkbook(XLSX: SheetJS, data: ArrayBuffer, teams: string[], seasonStartYear: number): Parsed {
+  const wb = XLSX.read(data, { cellDates: true })
+  const all: Record<string, Cell[][]> = {}
+  for (const n of wb.SheetNames) all[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })
+  return parseWorkbook(all, teams, seasonStartYear)
+}
+/** The squad lists (with the association's numbers) first, so the pay sheets find players that already exist. */
+export function sheetWeight(p: Parsed): number {
+  return p.rows.filter(x => x.kind === 'roster').length * 2 + p.rows.filter(x => x.kind === 'cards').length
+}
+export function orderSheets<T extends { p: Parsed }>(list: T[]): T[] {
+  return [...list].sort((a, b) => sheetWeight(b.p) - sheetWeight(a.p))
+}

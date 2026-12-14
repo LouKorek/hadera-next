@@ -51,7 +51,14 @@ export const TOURS: TourMap = {
   squads: [{ target: 'squads-grid', title: 'tour.squads.1.t', body: 'tour.squads.1.b' }],
   settings: [{ target: 'settings-teams', title: 'tour.settings.1.t', body: 'tour.settings.1.b' }],
   files: [{ target: 'page-header', title: 'tour.files.1.t', body: 'tour.files.1.b' }, { target: 'page-actions', title: 'tour.files.2.t', body: 'tour.files.2.b' }],
-  sync: [{ target: 'sync-state', title: 'tour.sync.1.t', body: 'tour.sync.1.b' }],
+  sync: [
+    { target: 'sync-state', title: 'tour.sync.1.t', body: 'tour.sync.1.b' },
+    { target: 'page-actions', title: 'tour.sync.2.t', body: 'tour.sync.2.b' },
+    { target: 'sync-check', title: 'tour.sync.3.t', body: 'tour.sync.3.b' },
+    { target: 'sync-read', title: 'tour.sync.4.t', body: 'tour.sync.4.b' },
+    { target: 'sync-runs', title: 'tour.sync.5.t', body: 'tour.sync.5.b' },
+    { target: 'sync-settings', title: 'tour.sync.6.t', body: 'tour.sync.6.b' },
+  ],
   documents: [
     { target: 'page-header', title: 'tour.docs.1.t', body: 'tour.docs.1.b' },
     { target: 'doc-reading', title: 'tour.read.1.t', body: 'tour.read.1.b' },
