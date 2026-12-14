@@ -25,7 +25,7 @@ SQUAD = [{'player_id': uid(1000 + i), 'name_check': i % 9 == 0, 'full_name': f'{
           'minutes_target': [0.55, 0.4, None, 0.7][i % 4], 'loan_club': 'מועדון לדוגמה' if STATUS[i % len(STATUS)].startswith('loan') else None,
           'ifa_player_no': str(900000 + i * 37)} for i in range(46)]
 PROFILE = {'id': U, 'username': 'bench', 'full_name': 'משתמש בדיקה', 'phone': None, 'role': 'owner', 'status': 'active', 'lang': 'he', 'org_id': uid(1), 'project_id': P,
-           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities', 'review', 'doc-reading', 'deadlines', 'transfers', 'contract-clauses'], 'invite_expires_at': None,
+           'department_ids': [], 'team_ids': [], 'tours_seen': ['overview', 'users', 'players', 'player', 'squads', 'settings', 'files', 'sync', 'documents', 'contracts', 'contract', 'contract-drafts', 'contract-draft', 'payments', 'liabilities', 'review', 'doc-reading', 'deadlines', 'transfers', 'contract-clauses', 'notifications', 'bell'], 'invite_expires_at': None,
            'invite_accepted_at': '2026-12-01T10:00:00Z', 'approved_at': '2026-12-01T10:00:00Z', 'last_seen_at': '2026-12-13T09:00:00Z', 'created_at': '2026-12-01T10:00:00Z'}
 USERS = [PROFILE] + [dict(PROFILE, id=uid(50 + i), username=u, full_name=n, role=r, status=s, last_seen_at=ls, invite_accepted_at=ia)
                      for i, (u, n, r, s, ls, ia) in enumerate([('finance1', 'כספים לדוגמה', 'finance', 'active', '2026-12-12T08:00:00Z', '2026-12-02T08:00:00Z'),
@@ -224,12 +224,43 @@ DEADLINES = sorted([
     dl('contract_end', 200, C[0], ends_approx=True), dl('contract_end', 200, C[6], ends_approx=False), dl('contract_end', 230, C[8], ends_approx=False),
 ], key=lambda r: (r['days_left'] >= 0, r['on_date'], r['player_name']))
 
+# stage 7: notifications of every type, read and unread (invented players; no sum is stored, the balance comes from the finding)
+NOW = datetime.datetime.now(datetime.timezone.utc)
+def ago(**kw): return (NOW - datetime.timedelta(**kw)).isoformat()
+def nt(n, type_, grp, sev, when, data=None, player=None, route='/review', read=False):
+    pl = next((r for r in SQUAD if r['player_id'] == player), None)
+    return {'id': uid(9900 + n), 'type': type_, 'grp': grp, 'severity': sev, 'data': data or {}, 'route': route, 'player_id': player,
+            'player_name': pl and pl['full_name'], 'created_at': when, 'read_at': when if read else None}
+NOTIFS = [
+    nt(1, 'review.new_high', 'review', 'high', ago(minutes=3), {'kind': 'paid_no_contract'}, C[4]['player_id']),
+    nt(2, 'payment.overdue', 'payments', 'high', ago(minutes=40), {'months_behind': 4, 'repeat': 0, 'balance_agorot': 320000}, C[2]['player_id'], f"/payments?player={C[2]['player_id']}"),
+    nt(3, 'contract.ending', 'contracts', 'medium', ago(hours=2), {'days': 30, 'threshold': 30, 'ends_on': dplus(30), 'approx': False}, C[5]['player_id'], f"/contracts/{C[5]['id']}"),
+    nt(4, 'option.deadline', 'contracts', 'high', ago(hours=5), {'days': 14, 'threshold': 14, 'deadline': dplus(14), 'by': 'club'}, C1['player_id'], '/deadlines'),
+    nt(5, 'document.missing', 'documents', 'high', ago(hours=9), {'kind': 'doc_minor_unsigned', 'doc_kind': 'minor'}, C[1]['player_id']),
+    nt(6, 'review.daily', 'review', 'low', ago(days=1, hours=2), {'n': 6, 'day': dplus(-1)}, read=True),
+    nt(7, 'mismatch.document', 'documents', 'medium', ago(days=1, hours=5), {'kind': 'doc_differs', 'field': 'monthly_agorot', 'doc': '200000', 'shown': '175000'}, C[1]['player_id'], read=True),
+    nt(8, 'loan.ending', 'contracts', 'medium', ago(days=2), {'days': 7, 'threshold': 7, 'ends_on': dplus(7), 'direction': 'in'}, C[2]['player_id'], '/transfers', read=True),
+    nt(9, 'payment.overdue', 'payments', 'high', ago(days=3), {'months_behind': 2, 'repeat': 1, 'balance_agorot': 160000}, C[7]['player_id'], f"/payments?player={C[7]['player_id']}", read=True),
+    nt(10, 'reading.done', 'system', 'low', ago(days=4), {'total': 9, 'read': 7, 'failed': 2}, route='/documents', read=True),
+    nt(11, 'system.error', 'system', 'high', ago(days=5), {'what': 'push', 'devices': 1}, route='/notifications', read=True),
+    nt(12, 'contract.ending', 'contracts', 'medium', ago(days=12), {'days': 0, 'threshold': 0, 'ends_on': dplus(-12), 'approx': True}, C[3]['player_id'], f"/contracts/{C[3]['id']}", read=True),
+]
+NTYPES = [('review.new_high', 'review', 'high', True, True), ('review.daily', 'review', 'low', True, False), ('contract.ending', 'contracts', 'medium', True, True),
+          ('option.deadline', 'contracts', 'high', True, True), ('loan.ending', 'contracts', 'medium', True, True), ('payment.overdue', 'payments', 'high', True, True),
+          ('document.missing', 'documents', 'high', True, True), ('mismatch.document', 'documents', 'medium', True, False), ('reading.done', 'system', 'low', True, False), ('system.error', 'system', 'high', True, True)]
+NPREFS = [{'type': c, 'grp': g, 'severity': sv, 'sort': i, 'in_app': ia, 'push': (pu if c != 'review.daily' else True), 'in_app_default': ia, 'push_default': pu} for i, (c, g, sv, ia, pu) in enumerate(NTYPES)]
+NDEFAULTS = [{'type': c, 'grp': g, 'severity': sv, 'sort': i, 'admin_only': g == 'system', 'in_app': ia, 'push': (pu if c != 'mismatch.document' else True), 'in_app_type': ia, 'push_type': pu} for i, (c, g, sv, ia, pu) in enumerate(NTYPES)]
+PUSH_DEVICES = [{'id': uid(9990), 'endpoint': 'https://fcm.googleapis.com/fcm/send/bench-1', 'label': 'Android · Chrome', 'created_at': ago(days=3), 'last_ok_at': ago(hours=1), 'failed_at': None}]
+
 RPC = {'my_access': [{'area': a, 'level': 2} for a in AREAS], 'squad_list': SQUAD, 'contracts_list': CONTRACTS, 'touch_last_seen': None, 'tour_seen': None,
        'payments_table': PAY, 'payment_add': uid(39999), 'payment_delete': None, 'payments_build': {'payments': 37},
        'review_list': REVIEW, 'review_counts': REVIEW_COUNTS, 'review_decide': {'id': uid(9501), 'status': 'done'}, 'review_build': {'found': 16, 'gone': 0},
        'doc_queue': QUEUE, 'doc_run_state': RUN_STATE, 'doc_run_request': {'run_id': uid(8800), 'mode': 'read', 'status': 'active', 'parallel': 2, 'files_total': 6, 'added': 6}, 'doc_run_stop': None,
        'contract_draft_save': {'id': uid(5001), 'seq': 1, 'title': DRAFTS[0]['title']}, 'contract_draft_issue': None, 'contract_draft_delete': None,
        'deadlines_list': DEADLINES, 'clauses_list': CLAUSES, 'clause_set_status': {'id': uid(9701), 'status': 'used'}, 'review_decide_many': 3,
+       'notifications_list': NOTIFS, 'notifications_unread': sum(1 for n in NOTIFS if not n['read_at']), 'notification_read': None, 'notifications_read_all': 5,
+       'notification_prefs_get': NPREFS, 'notification_pref_set': {'type': 'review.daily', 'in_app': True, 'push': True}, 'notification_defaults_get': NDEFAULTS, 'notification_defaults_set': None,
+       'push_devices': PUSH_DEVICES, 'push_public_key': 'B' + 'A' * 86, 'push_subscribe': uid(9990), 'push_unsubscribe': True, 'push_test': 1,
        'invite_info': {'state': 'ok', 'username': 'bench', 'full_name': 'משתמש בדיקה', 'club': 'הפועל חדרה'}}
 def jwt():
     b = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
@@ -240,16 +271,32 @@ SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('pl
            ('files', '/files'), ('sync', '/sync'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('contract-drafts', '/contracts/drafts'), ('contract-draft', f"/contracts/drafts/{uid(5001)}"),
            ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('payments', '/payments'), ('liabilities', '/liabilities'), ('review', '/review'),
            ('review-select', '/review', 'select'), ('review-bulk', '/review', 'bulk'), ('deadlines', '/deadlines'), ('transfers', '/transfers'),
-           ('soon-notifications', '/notifications'), ('soon-attendance', '/attendance')]
+           ('notifications', '/notifications'), ('notif-prefs-off', '/notifications?tab=prefs', 'push:off'), ('notif-prefs-on', '/notifications?tab=prefs', 'push:on'),
+           ('notif-prefs-blocked', '/notifications?tab=prefs', 'push:blocked'), ('notif-prefs-unsupported', '/notifications?tab=prefs', 'push:unsupported'),
+           ('notif-defaults', '/notifications?tab=defaults'), ('bell', '/', 'bell'), ('bell-review', '/review', 'bell'), ('soon-attendance', '/attendance')]
 async def act(pg, what):
     """What a screen does before its picture: the review list in selection mode, or its window of values taken together."""
     if what == 'select':
         await pg.get_by_role('button', name='בחירה של כמה פריטים').click()
         boxes = pg.locator('[role=checkbox]')
         for i in (0, 2, 3): await boxes.nth(i).click()
+    elif what == 'bell':
+        await pg.locator('[data-tour=bell]:visible').first.click()
     elif what == 'bulk':
         await pg.get_by_role('button', name=re.compile('לאמץ את כל הערכים מהמסמך הזה')).first.click()
     await pg.wait_for_timeout(300)
+# the push card in each state: the browser's Push API faked before the page loads (the bench blocks service workers)
+PUSH_FAKE = """(() => { const st = '%s';
+  if (st === 'unsupported') { Object.defineProperty(window, 'PushManager', { value: undefined, configurable: true }); return }
+  const perm = st === 'blocked' ? 'denied' : st === 'on' ? 'granted' : 'default';
+  if (!window.Notification) window.Notification = function () {};
+  Object.defineProperty(window.Notification, 'permission', { get: () => perm, configurable: true });
+  if (!window.PushManager) window.PushManager = function () {};
+  const sub = st === 'on' ? { endpoint: 'https://fcm.googleapis.com/fcm/send/bench-1', toJSON: () => ({ keys: {} }), unsubscribe: async () => true } : null;
+  const reg = { pushManager: { getSubscription: async () => sub } };
+  if (!navigator.serviceWorker) Object.defineProperty(navigator, 'serviceWorker', { value: { addEventListener() {}, removeEventListener() {} }, configurable: true });
+  Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => reg, configurable: true });
+})()"""
 PUBLIC = [('login', '/login'), ('welcome', '/welcome/bench-token')]
 
 async def answer(route):
@@ -290,8 +337,9 @@ async def main():
                     pg = await ctx.new_page(); errs = []
                     pg.on('console', lambda m, errs=errs: errs.append(m.text) if m.type == 'error' and 'accounts.google' not in m.text and 'ERR_' not in m.text else None)
                     pg.on('pageerror', lambda e, errs=errs: errs.append(str(e)))
+                    if todo and todo[0].startswith('push:'): await pg.add_init_script(PUSH_FAKE % todo[0][5:])
                     await pg.goto(BASE + path); await pg.wait_for_timeout(900)
-                    if todo: await act(pg, todo[0])
+                    if todo and not todo[0].startswith('push:'): await act(pg, todo[0])
                     m = await pg.evaluate("""() => { const w = innerWidth; const wide = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > w + 1 || r.left < -1) && !e.closest('.scroll-x, [data-scroll-x], table') && getComputedStyle(e).position !== 'fixed' }).slice(0, 3).map(e => e.tagName + '.' + String(e.className).slice(0, 60));
                       const small = innerWidth < 900 ? [...document.querySelectorAll('a[href], button, select, input:not([type=hidden])')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 40 && !e.closest('table, .tap-auto, p, dd, .text-sm') }).slice(0, 4).map(e => e.tagName + ':' + (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 24) + ':' + Math.round(e.getBoundingClientRect().height)) : [];
                       return { sw: document.documentElement.scrollWidth, w, wide, small, dir: document.documentElement.dir, text: document.body.innerText.length } }""")

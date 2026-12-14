@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { CircleHelp, LogOut, Menu, X } from 'lucide-react'
 import { NAV, stateOf } from '../lib/nav'
 import { useAuth, isAdmin } from '../lib/auth'
@@ -10,8 +10,10 @@ import { InstallButton } from '../lib/install'
 import { ThemeButton } from '../lib/theme'
 import { Crest } from '../lib/brand'
 import { t } from '../i18n'
+import Bell from '../components/Bell'
+import { NotifyProvider, useNotify } from '../lib/notify'
 
-function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
+function Sidebar({ onNavigate, onClose, bell }: { onNavigate?: () => void; onClose?: () => void; bell?: ReactNode }) {
   const { profile, season, signOut, can } = useAuth()
   const admin = isAdmin(profile)
   return (
@@ -24,6 +26,7 @@ function Sidebar({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: (
             <div className="truncate text-[12.5px] text-white/60">{t('app.club')}{season && <> · {t('app.season', { s: '' })}<bdi>{season.label}</bdi></>}</div>
           </div>
         </div>
+        {bell}
         {onClose && <button onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white" aria-label={t('common.closeMenu')}><X size={20} /></button>}
       </div>
 
@@ -74,6 +77,32 @@ export function HelpButton({ className, tour }: { className?: string; tour?: str
   return <button data-tour={tour ? undefined : 'help'} onClick={() => start(tour)} title={t('common.help')} aria-label={t('common.help')} className={cx('flex h-10 w-10 items-center justify-center rounded-lg', className)}><CircleHelp size={19} /></button>
 }
 
+/** A notification opened from a push: the service worker asks the open window to go there (no reload), or opens the
+ *  app at its address with ?nid=<id>; either way the notification is marked read. */
+function PushLinks() {
+  const navigate = useNavigate()
+  const { pathname, search } = useLocation()
+  const { markRead } = useNotify()
+  useEffect(() => {
+    const q = new URLSearchParams(search)
+    const id = q.get('nid')
+    if (!id) return
+    markRead(id)
+    q.delete('nid')
+    navigate({ pathname, search: q.toString() ? `?${q}` : '' }, { replace: true })
+  }, [pathname, search, navigate, markRead])
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const h = (e: MessageEvent) => {
+      const d = e.data as { type?: string; url?: string } | null
+      if (d?.type === 'hn-open' && typeof d.url === 'string' && d.url.startsWith('/') && !d.url.startsWith('//')) navigate(d.url)
+    }
+    navigator.serviceWorker.addEventListener('message', h)
+    return () => navigator.serviceWorker.removeEventListener('message', h)
+  }, [navigate])
+  return null
+}
+
 export default function AppShell() {
   const { profile } = useAuth()
   const { pathname } = useLocation()
@@ -88,9 +117,11 @@ export default function AppShell() {
   }, [open])
   return (
     <TourProvider tours={TOURS} screen={tourKey(pathname)} seen={profile?.tours_seen ?? []}>
+      <NotifyProvider userId={profile?.id ?? null}>
+      <PushLinks />
       <div className="min-h-full">
         {/* the menu sits at the start side: on the right when the page is right to left */}
-        <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 lg:block"><Sidebar /></aside>
+        <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 lg:block"><Sidebar bell={<Bell />} /></aside>
 
         <header className="sticky top-0 z-30 flex items-center justify-between bg-ink px-2 pb-1.5 pt-[max(.375rem,var(--safe-top))] text-white lg:hidden">
           <div className="flex items-center gap-1">
@@ -99,6 +130,7 @@ export default function AppShell() {
             <div className="ps-1 font-display text-[16px] font-bold"><bdi>{t('app.name')}</bdi></div>
           </div>
           <div className="flex items-center">
+            <Bell />
             <HelpButton className="text-white/80 hover:bg-white/10 hover:text-white" />
             <ThemeButton className="flex h-10 w-10 items-center justify-center" />
           </div>
@@ -114,6 +146,7 @@ export default function AppShell() {
           <Suspense fallback={<Spinner />}><Outlet /></Suspense>
         </main>
       </div>
+      </NotifyProvider>
     </TourProvider>
   )
 }

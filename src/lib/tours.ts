@@ -2,13 +2,26 @@ import type { TourMap } from './tour'
 
 /** Which tour belongs to the screen at this address. */
 export function tourKey(path: string): string | null {
-  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities', '/review': 'review', '/deadlines': 'deadlines', '/transfers': 'transfers' }
+  const map: Record<string, string> = { '/': 'overview', '/users': 'users', '/players': 'players', '/squads': 'squads', '/settings': 'settings', '/files': 'files', '/sync': 'sync', '/documents': 'documents', '/contracts': 'contracts', '/payments': 'payments', '/liabilities': 'liabilities', '/review': 'review', '/deadlines': 'deadlines', '/transfers': 'transfers', '/notifications': 'notifications' }
   if (path === '/contracts/drafts') return 'contract-drafts'
   if (path.startsWith('/contracts/drafts/')) return 'contract-draft'
   return map[path] ?? (path.startsWith('/players/') ? 'player' : path.startsWith('/contracts/') ? 'contract' : null)
 }
 
 export const TOURS: TourMap = {
+  notifications: [
+    { target: 'page-header', title: 'tour.nt.1.t', body: 'tour.nt.1.b' },
+    { target: 'nt-tabs', title: 'tour.nt.2.t', body: 'tour.nt.2.b' },
+    { target: 'nt-filters', title: 'tour.nt.3.t', body: 'tour.nt.3.b' },
+    { target: 'nt-prefs', title: 'tour.nt.4.t', body: 'tour.nt.4.b' },
+    { target: 'nt-push', title: 'tour.nt.5.t', body: 'tour.nt.5.b' },
+  ],
+  // the bell's panel, from its own "?"
+  bell: [
+    { target: 'bell-panel', title: 'tour.bell.1.t', body: 'tour.bell.1.b' },
+    { target: 'bell-readall', title: 'tour.bell.2.t', body: 'tour.bell.2.b' },
+    { target: 'bell-all', title: 'tour.bell.3.t', body: 'tour.bell.3.b' },
+  ],
   overview: [
     { title: 'tour.overview.1.t', body: 'tour.overview.1.b' },
     { target: 'nav', title: 'tour.overview.2.t', body: 'tour.overview.2.b' },

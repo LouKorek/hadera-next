@@ -7,3 +7,8 @@ project_id = "hadera-next"
 # Reads the contract files. Called by the database (pg_net, with a single-use ticket), never by a browser.
 [functions.doc-reader]
 verify_jwt = false
+
+# Sends the Web Push messages and makes the key pair on first use. Called by the database (pg_net, with a single-use
+# ticket per batch), never by a browser.
+[functions.notify-dispatch]
+verify_jwt = false
