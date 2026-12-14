@@ -8,6 +8,8 @@ export interface Progress { step: Step; done: number; total: number }
 export interface Summary { files: number; sent: number; rows: number; players: number; linked: number; made: number; unknown: number; payments: number; errors: string[]; fatal?: string }
 interface Reg { id: string; path: string; kind: 'sheet' | 'contract' | 'other'; upload: boolean; storage_path: string }
 
+/** the system's own sub-folder in the club's folder (workbook_folder_name in the database) */
+export const SYSTEM_FOLDER = 'Hadera Next'
 const MIME: Record<string, string> = { pdf: 'application/pdf', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
 
 /** The path inside the club's folder, whatever folder above it was picked. */
@@ -24,7 +26,9 @@ async function pool<T>(items: T[], size: number, work: (item: T) => Promise<void
 
 export async function loadFolder(list: File[], opts: { root: string | null; teams: string[]; seasonStartYear: number; onProgress: (p: Progress) => void }): Promise<Summary> {
   const sum: Summary = { files: 0, sent: 0, rows: 0, players: 0, linked: 0, made: 0, unknown: 0, payments: 0, errors: [] }
-  const items = list.map(f => ({ f, path: relPath(f, opts.root) })).filter(x => x.path && !x.path.split('/').some(s => s.startsWith('.') || s.startsWith('~$') || s === 'desktop.ini' || s === 'Thumbs.db'))
+  // the sub-folder of the system's own workbooks (Hadera Next) is not club data: the database skips it too
+  const items = list.map(f => ({ f, path: relPath(f, opts.root) })).filter(x => x.path && x.path.split('/')[0] !== SYSTEM_FOLDER
+    && !x.path.split('/').some(s => s.startsWith('.') || s.startsWith('~$') || s === 'desktop.ini' || s === 'Thumbs.db'))
   if (!items.length) return { ...sum, fatal: 'load.noFiles' }
   const byPath = new Map(items.map(x => [x.path, x.f]))
 

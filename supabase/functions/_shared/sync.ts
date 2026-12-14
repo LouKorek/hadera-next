@@ -1,10 +1,14 @@
 // The SharePoint sync, the work itself, with everything it touches handed in (deps): the network, the database, the
 // store, the clock. index.ts gives it the real ones; sync_test.ts gives it a Graph that exists only in memory.
-// Read only: it never writes, renames, moves or deletes anything in SharePoint. It sends nothing to the log but short
-// codes: never a token, a key, a header, a name from a file or a file's content.
+// The read round only reads. The one step that writes (the system's own workbooks, wbsync.ts) runs after it, only when
+// the owner switched it on, and only through guardWrite (workbooks.ts): the sub-folder "Hadera Next" and its .xlsx files,
+// nothing else. It sends nothing to the log but short codes: never a token, a key, a header, a name from a file or a
+// file's content.
 import { contentUrl, defaultDriveUrl, deltaStartUrl, drivesUrl, errorFor, folderUrl, graphCode, isGraphUrl, mimeOf, missingEnv, pickDrive, retryAfterMs,
   siteUrl, tokenBody, tokenUrl, toItem, USER_AGENT, ENV_KEYS, type Stage } from './graph.ts'
 import { orderSheets, readWorkbook, type Parsed, type SheetJS } from './sheets.ts'
+import { isGuarded, type Guarded } from './workbooks.ts'
+import { runWorkbooks, WriteRefusedStop, type WbStats } from './wbsync.ts'
 
 export interface Ticket {
   run_id: string; mode: 'sync' | 'check'; budget_ms: number; teams: string[]; season_start_year: number
@@ -22,7 +26,7 @@ export interface Deps {
   xlsx: () => Promise<SheetJS>
   log: (line: string) => void
 }
-export interface Outcome { status: 'ok' | 'partial' | 'failed'; error_code: string | null; graph_code: string | null; files_failed: number }
+export interface Outcome { status: 'ok' | 'partial' | 'failed'; error_code: string | null; graph_code: string | null; files_failed: number; workbooks?: WbStats }
 
 /** Stop the run: a code for the screen, Microsoft's code if it gave one; partial = stopped cleanly, to continue next time. */
 export class SyncStop extends Error {
@@ -83,13 +87,16 @@ export async function runSync(deps: Deps, t: Ticket): Promise<Outcome> {
   }
 
   // ───────── one request to Graph: the token goes only to Graph; throttling waits within the run's time ─────────
-  async function graph(url: string, stage: Stage): Promise<Response> {
+  // A GET, or a write that guardWrite made (workbooks.ts): no other way sends anything but GET to Microsoft.
+  async function request(url: string, stage: Stage, write?: Guarded): Promise<Response> {
     if (!isGraphUrl(url)) throw new SyncStop('err.sync_graph')
+    if (write !== undefined && (!isGuarded(write) || write.url !== url)) throw new SyncStop('err.workbook_refused')
     let renewed = false
     for (let waits = 0; ; ) {
       const bearer = await getToken()
       let res: Response
-      try { res = await deps.fetch(url, { headers: { Authorization: `Bearer ${bearer}`, 'User-Agent': USER_AGENT, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(Math.max(left(), 5_000)) }) }
+      const headers = { ...(write?.headers ?? {}), Authorization: `Bearer ${bearer}`, 'User-Agent': USER_AGENT, Accept: 'application/json' }
+      try { res = await deps.fetch(url, { method: write?.method ?? 'GET', headers, body: write?.body as BodyInit | undefined, redirect: 'manual', signal: AbortSignal.timeout(Math.max(left(), 5_000)) }) }
       catch { throw new SyncStop(left() <= 0 ? 'err.sync_budget' : 'err.sync_network', null, left() <= 0) }
       if (res.status === 429 || res.status === 503) {
         const wait = retryAfterMs(res.headers.get('retry-after'), deps.now()) ?? Math.min(2 ** waits * 2000, 60_000)
@@ -102,6 +109,7 @@ export async function runSync(deps: Deps, t: Ticket): Promise<Outcome> {
       return res
     }
   }
+  const graph = (url: string, stage: Stage) => request(url, stage)
   async function getJson(url: string, stage: Stage): Promise<Record<string, unknown>> {
     const res = await graph(url, stage)
     const json = await res.json().catch(() => null) as Record<string, unknown> | null
@@ -186,9 +194,28 @@ export async function runSync(deps: Deps, t: Ticket): Promise<Outcome> {
     sheets.length = 0
   }
 
+  /** a workbook of the system, whole, for the write step's reading back (the same way as any file: a 302 to an address
+   *  that takes no token) */
+  async function download(drive: string, item: string): Promise<ArrayBuffer> {
+    const res = await graph(contentUrl(drive, item), 'content')
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location')
+      await res.body?.cancel()
+      if (!loc || !loc.startsWith('https://')) throw new Error('download')
+      const body = await deps.fetch(loc, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(Math.max(left(), DOWNLOAD_MIN_MS)) })
+      if (body.status === 429 || body.status === 503) { await body.body?.cancel(); throw new SyncStop('err.sync_throttled', null, true) }
+      if (!body.ok) { await body.body?.cancel(); throw new Error('download') }
+      return await body.arrayBuffer()
+    }
+    if (!res.ok) { await res.body?.cancel(); throw new Error('download') }
+    return await res.arrayBuffer()
+  }
+
   let stop: SyncStop | null = null
+  let where: { site: string; drive: string; folder: string } | null = null
+  let wb: WbStats | undefined
   try {
-    const where = await resolve()
+    where = await resolve()
     if (t.mode === 'check') return await finish({ status: 'ok', error_code: null, graph_code: null, files_failed: 0 })
     const r = await call<{ delta_link: string | null; next_link: string | null }>('sync_resolved', { p_site: where.site, p_drive: where.drive, p_folder: where.folder })
     // what an earlier run left unfinished comes first
@@ -223,5 +250,25 @@ export async function runSync(deps: Deps, t: Ticket): Promise<Outcome> {
     stop = e instanceof SyncStop ? e : new SyncStop('err.sync_unknown')
   }
   if (t.mode === 'sync') await handSheets().catch(() => { filesFailed++ })
-  return finish({ status: stop ? (stop.partial ? 'partial' : 'failed') : 'ok', error_code: stop?.code ?? null, graph_code: stop?.graph ?? null, files_failed: filesFailed })
+  // ───────── the system's own workbooks: only after a whole read round, and only when switched on ─────────
+  if (t.mode === 'sync' && !stop && where) {
+    const at = where
+    try {
+      wb = await runWorkbooks({
+        drive: at.drive, clubFolder: at.folder, left, log: deps.log, xlsx: async () => (XLSX ??= await deps.xlsx()),
+        graph: url => graph(url, 'folder'),
+        send: g => request(g.url, 'folder', g),
+        download: item => download(at.drive, item),
+        call: (fn, args) => call(fn, args),
+        isFatal: e => e instanceof SyncStop && (e.partial || ['err.sync_auth', 'err.sync_forbidden', 'err.sync_db'].includes(e.code)),
+      })
+    } catch (e) {
+      // the read round is done and kept: a step that could not finish is "partial" with its reason, and tried again next run
+      if (!(e instanceof SyncStop && e.code === 'err.sync_write_off')) {
+        stop = e instanceof SyncStop ? e : new SyncStop(e instanceof WriteRefusedStop ? e.code : 'err.workbook_unknown', null, true)
+      }
+    }
+  }
+  const o = await finish({ status: stop ? (stop.partial ? 'partial' : 'failed') : 'ok', error_code: stop?.code ?? null, graph_code: stop?.graph ?? null, files_failed: filesFailed })
+  return wb ? { ...o, workbooks: wb } : o
 }

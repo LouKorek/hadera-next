@@ -1,12 +1,12 @@
 // The review list ("לבדיקה") and the reading of the contract files: the shapes the database returns, and how their
 // codes become words. Every value shown here comes as the database gives it; nothing is summed or worked out.
 import { Fragment, createElement, type ReactNode } from 'react'
-import { date, money, t, hasKey, type Key } from '../i18n'
+import { date, dateTime, money, t, hasKey, type Key } from '../i18n'
 import { monthName } from './payments'
 
 export type ReviewKind = 'folder_unmatched' | 'name_check' | 'sheets_differ' | 'sheet_vs_doc' | 'doc_differs' | 'doc_fill' | 'doc_failed'
   | 'doc_minor_unsigned' | 'signed_no_file' | 'needs_contract' | 'paid_no_contract' | 'payment_overdue' | 'payment_differs' | 'contract_ending'
-  | 'option_deadline'
+  | 'option_deadline' | 'workbook_edit' | 'workbook_pay_edit'
 export type Severity = 'high' | 'medium' | 'low'
 export type ReviewStatus = 'open' | 'done' | 'dismissed'
 export type Area = 'contracts' | 'payments' | 'players'
@@ -22,17 +22,21 @@ export const SEVERITIES: Severity[] = ['high', 'medium', 'low']
 export const SEV_TONE: Record<Severity, 'bad' | 'warn' | 'info'> = { high: 'bad', medium: 'warn', low: 'info' }
 /** which area a kind belongs to: who may see and decide it (the same as review_area in the database) */
 export function areaOf(kind: ReviewKind): Area {
-  if (kind === 'paid_no_contract' || kind === 'payment_overdue' || kind === 'payment_differs') return 'payments'
+  if (kind === 'paid_no_contract' || kind === 'payment_overdue' || kind === 'payment_differs' || kind === 'workbook_pay_edit') return 'payments'
   if (kind === 'name_check') return 'players'
   return 'contracts'
 }
 /** the kinds with a value to take: a document's, a sheet's, or the player a folder belongs to */
-export const ACCEPTS: ReviewKind[] = ['doc_differs', 'doc_fill', 'sheets_differ', 'sheet_vs_doc', 'folder_unmatched', 'name_check']
+export const ACCEPTS: ReviewKind[] = ['doc_differs', 'doc_fill', 'sheets_differ', 'sheet_vs_doc', 'folder_unmatched', 'name_check', 'workbook_edit', 'workbook_pay_edit']
 /** the kinds that can be decided many at a time with "accept" (review_decide_many): they take no chosen value */
-export const BULK_ACCEPTS: ReviewKind[] = ['doc_fill', 'doc_differs', 'name_check']
+export const BULK_ACCEPTS: ReviewKind[] = ['doc_fill', 'doc_differs', 'name_check', 'workbook_edit', 'workbook_pay_edit']
+/** a change made in a workbook of the system ("Hadera Next/…xlsx") */
+export const isWorkbook = (kind: ReviewKind): boolean => kind === 'workbook_edit' || kind === 'workbook_pay_edit'
+/** may this finding be accepted at all: a workbook's change only when it carries a value the system takes */
+export const acceptable = (it: ReviewItem): boolean => ACCEPTS.includes(it.kind) && (!isWorkbook(it.kind) || !['invalid', 'structure'].includes(String(it.data.reason ?? '')))
 /** every kind, in the order the filter lists them */
 export const KINDS: ReviewKind[] = ['sheet_vs_doc', 'doc_differs', 'doc_fill', 'sheets_differ', 'doc_minor_unsigned', 'signed_no_file', 'needs_contract', 'contract_ending', 'option_deadline',
-  'folder_unmatched', 'doc_failed', 'payment_overdue', 'payment_differs', 'paid_no_contract', 'name_check']
+  'workbook_edit', 'folder_unmatched', 'doc_failed', 'payment_overdue', 'payment_differs', 'paid_no_contract', 'workbook_pay_edit', 'name_check']
 
 /** A field's normalized value for people: money in agorot, dates as dd.mm.yyyy, signed as yes / no. */
 export function showNorm(field: string, norm: unknown): string {
@@ -93,3 +97,35 @@ export interface RunState {
 /** a file waiting after "busy, try later" */
 export const retrying = (r: QueueRow): boolean => r.status === 'queued' && !!r.next_try_at && r.next_try_at > new Date().toISOString()
 export { todayIso as todayDate } from './payments'
+
+// ───────── a change made in a workbook of the system ─────────
+/** the field of a workbook change in words: a contract field, or "the sum paid in <month>" */
+export function wbField(d: Record<string, unknown>): string {
+  if (typeof d.month === 'string' && d.month) return t('review.f.paid_month', { month: monthFull(String(d.month).slice(0, 10)) })
+  const f = String(d.field ?? '')
+  return hasKey(`review.f.${f}`) ? t(`review.f.${f}` as Key) : f
+}
+/** a value of a workbook change as people read it (empty: "ריק") */
+export const wbValue = (d: Record<string, unknown>, v: unknown): string => v == null || v === '' ? t('review.wb.empty') : showNorm(String(d.field ?? ''), v)
+/** who saved the workbook (the name Microsoft gives, nothing else), and when, in local time */
+export const wbWho = (d: Record<string, unknown>): string => typeof d.edited_by === 'string' && d.edited_by ? d.edited_by : t('review.wb.someone')
+export const wbWhen = (d: Record<string, unknown>): string => typeof d.edited_at === 'string' && d.edited_at ? dateTime(d.edited_at) : ''
+/** what made a workbook unreadable, in words */
+export function wbProblems(d: Record<string, unknown>): string {
+  const out: string[] = []
+  for (const p of Array.isArray(d.problems) ? d.problems : []) {
+    if (typeof p === 'string') { out.push(hasKey(`review.wbp.${p}`) ? t(`review.wbp.${p}` as Key) : p); continue }
+    if (!p || typeof p !== 'object') continue
+    const o = p as Record<string, unknown>
+    for (const k of ['deleted', 'added', 'ids', 'cells'] as const) if (o[k] != null) out.push(t(`review.wbp.${k}`, { n: String(o[k]) }))
+    if (Array.isArray(o.examples)) for (const e of o.examples as { row?: string; column?: string }[]) out.push(t('review.wbp.example', { column: String(e.column ?? ''), row: String(e.row ?? '') }))
+  }
+  return out.join('; ')
+}
+/** the plain sentence of a workbook change (the review list's text, also in the reports) */
+export function workbookSentence(d: Record<string, unknown>, player: string): string {
+  if (d.reason === 'structure') return t('review.s.workbook_structure', { workbook: String(d.workbook ?? ''), name: wbWho(d), date: wbWhen(d), what: wbProblems(d) })
+  if (d.reason === 'invalid') return t('review.s.workbook_invalid', { field: wbField(d), player, raw: d.raw == null ? t('review.wb.empty') : `"${String(d.raw)}"`,
+    why: hasKey(`review.wbwhy.${String(d.why)}`) ? t(`review.wbwhy.${String(d.why)}` as Key) : '', name: wbWho(d), date: wbWhen(d) })
+  return t('review.s.workbook_edit', { field: wbField(d), player, from: wbValue(d, d.system_value), to: wbValue(d, d.workbook_value), name: wbWho(d), date: wbWhen(d) })
+}

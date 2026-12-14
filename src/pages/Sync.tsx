@@ -2,10 +2,10 @@
 // are, the check of the connection step by step, the contracts sent to reading, the recent runs and the settings.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, CircleDashed, CloudOff, FileText, FolderSync, PlugZap, RefreshCcw, TriangleAlert, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleDashed, CloudOff, FileSpreadsheet, FileText, FolderSync, PlugZap, RefreshCcw, TriangleAlert, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { read } from '../lib/data'
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, PHONE, ScrollX, Spinner, Td, Th, cx, useMedia } from '../components/ui'
+import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, PHONE, ScrollX, Spinner, Td, Th, cx, useMedia } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
 import { fill } from '../lib/review'
 import { date, hasKey, num, t, tErr, type Key } from '../i18n'
@@ -17,12 +17,16 @@ interface Run {
   started_at: string; finished_at: string | null; files_seen: number; files_new: number; files_changed: number; files_removed: number; files_uploaded: number
   duration_ms: number | null; error: string | null; error_code: string | null; graph_code: string | null
 }
-interface Settings { host: string; site_path: string; library: string; folder: string; every_minutes: number; auto_read_per_day: number; auto: boolean }
+interface Settings { host: string; site_path: string; library: string; folder: string; every_minutes: number; auto_read_per_day: number; auto: boolean; write?: boolean; workbook_edits?: 'review' | 'apply' }
+type WbState = 'new' | 'written' | 'locked' | 'edited' | 'damaged' | 'missing' | 'error'
+interface Workbook { key: string; kind: 'contracts' | 'payments'; name: string; state: WbState; written_at: string | null; read_at: string | null; last_modified_by: string | null
+  last_modified_at: string | null; skips: number; last_error: string | null; pending: number }
 interface Status {
   connection: Conn; set_up: boolean; missing: ('tenant' | 'client' | 'secret')[]; not_set_up_at: string | null; last_ok_at: string | null; last_sync_at: string | null
   last_manual_at: string | null; last_error_code: string | null; last_graph_code: string | null; fail_streak: number; last_check: Step[] | null; checked_at: string | null
   running: { id: string; mode: 'sync' | 'check'; trigger: string; started_at: string; files_seen: number; files_uploaded: number; steps: Step[] | null } | null
   next_run_at: string | null; can_edit: boolean; settings: Settings; read_today: number; read_waiting: number; runs: Run[]
+  workbooks?: { folder: string; names: string[]; list: Workbook[] }
 }
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
@@ -132,6 +136,146 @@ function AutoCard({ s, onSaved }: { s: Status; onSaved: () => void }) {
   )
 }
 
+
+const WB_TONE: Record<WbState, 'good' | 'warn' | 'bad' | 'info' | 'neutral'> = { new: 'neutral', written: 'good', locked: 'info', edited: 'warn', damaged: 'bad', missing: 'warn', error: 'bad' }
+const wbErr = (c: string | null) => c && hasKey(`wberr.${c.replace(/^err\./, '')}`) ? t(`wberr.${c.replace(/^err\./, '')}` as Key) : null
+
+/** The system's own Excel workbooks in a sub-folder of the club's folder: what will be made and where, who will see
+ *  them, the switch (off by default; owner and admins), what happens to a change a person makes in one, their state,
+ *  and "write now" (a sync round now). */
+function WorkbooksCard({ s, onSaved, running }: { s: Status; onSaved: () => void; running: boolean }) {
+  const [busy, setBusy] = useState<'flip' | 'edits' | 'now' | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [confirm, setConfirm] = useState(false)
+  const phone = useMedia(PHONE)
+  const on = s.settings.write === true, edits = s.settings.workbook_edits ?? 'review'
+  const wb = s.workbooks ?? { folder: 'Hadera Next', names: [], list: [] }
+  const path = <bdi dir="auto" className="font-semibold">{`${s.settings.folder}/${wb.folder}`}</bdi>
+  async function set(p: Record<string, unknown>, what: 'flip' | 'edits', ok: string) {
+    setBusy(what); setMsg(null)
+    const { error } = await supabase.rpc('sync_settings_set', { p })
+    setBusy(null)
+    if (error) { setMsg({ ok: false, text: tErr(error) }); return }
+    setMsg({ ok: true, text: ok }); onSaved()
+  }
+  async function now() {
+    setBusy('now'); setMsg(null)
+    const { error } = await supabase.rpc('sync_request')
+    setBusy(null)
+    setMsg(error ? { ok: false, text: tErr(error) } : { ok: true, text: t('sync.wb.started') }); onSaved()
+  }
+  const files = (
+    <ul className="mt-1.5 space-y-1">
+      {wb.names.map(n => <li key={n} className="flex items-center gap-2 text-[15px]"><FileSpreadsheet size={16} className="shrink-0 text-good" /><bdi className="min-w-0 break-words">{n}</bdi></li>)}
+    </ul>
+  )
+  const when = (iso: string | null) => iso ? <span className="num whitespace-nowrap">{date(iso)} {hm(iso)}</span> : <span className="text-muted">{t('sync.wb.never')}</span>
+  const pending = (w: Workbook) => w.pending > 0 ? <Link to="/review" className="tap-auto font-semibold text-warn hover:underline"><span className="num">{num(w.pending)}</span></Link> : <span className="num text-muted">0</span>
+  return (
+    <Card data-tour="sync-workbooks" className="mt-5 p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold">{t('sync.wb.title')}: <span className={on ? 'text-good' : 'text-muted'}>{t(on ? 'sync.wb.on' : 'sync.wb.off')}</span></h2>
+          <p className="mt-1 max-w-3xl text-[15px] leading-relaxed">{t('sync.wb.intro')}</p>
+        </div>
+        {s.can_edit && (
+          <button type="button" role="switch" aria-checked={on} disabled={busy !== null} onClick={() => on ? set({ write: false }, 'flip', t('sync.wb.saved', { state: t('sync.wb.off') })) : setConfirm(true)}
+            aria-label={t('sync.wb.title')}
+            className="inline-flex min-h-11 shrink-0 items-center gap-3 self-start rounded-full border border-line-2 bg-card py-1.5 pe-4 ps-1.5 font-semibold hover:border-text/40 disabled:opacity-60">
+            <span className={cx('relative h-7 w-12 rounded-full transition-colors', on ? 'bg-good' : 'bg-black/20')}>
+              <span className={cx('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all', on ? 'end-0.5' : 'start-0.5')} />
+            </span>
+            {t(on ? 'sync.wb.turnOff' : 'sync.wb.turnOn')}
+          </button>
+        )}
+      </div>
+      <p className="mt-2 max-w-3xl text-[15px] leading-relaxed text-muted">{fill('sync.wb.where', { folder: <bdi dir="ltr" className="font-semibold text-text">{wb.folder}</bdi>, club: <bdi dir="auto" className="font-semibold text-text">{s.settings.folder}</bdi> })}</p>
+      <p className="mt-1 text-[15px] text-muted">{t(on ? 'sync.wb.onHint' : 'sync.wb.offHint')}</p>
+      <div className="mt-3"><Alert tone="warn">{t('sync.wb.privacy')}</Alert></div>
+      {!s.can_edit && <p className="mt-2 text-sm text-muted">{t('sync.wb.onlyAdmins')}</p>}
+      {msg && <p className={cx('mt-2 text-sm font-semibold', msg.ok ? 'text-good' : 'text-danger')} role="status">{msg.text}</p>}
+
+      <div className="mt-4 grid gap-5 lg:grid-cols-2">
+        <div>
+          <h3 className="font-bold">{t('sync.wb.edits')}</h3>
+          <div role="radiogroup" aria-label={t('sync.wb.edits')} className="mt-2 grid gap-2">
+            {(['review', 'apply'] as const).map(k => (
+              <button key={k} type="button" role="radio" aria-checked={edits === k} disabled={!s.can_edit || busy !== null}
+                onClick={() => edits !== k && set({ workbook_edits: k }, 'edits', t('sync.set.saved'))}
+                className={cx('min-h-11 rounded-lg border px-3 py-2.5 text-start disabled:cursor-default', edits === k ? 'border-brand bg-card ring-1 ring-brand' : 'border-line-2 bg-card hover:border-text/40', !s.can_edit && edits !== k && 'opacity-70')}>
+                <span className="flex items-center gap-2 font-semibold">
+                  <span className={cx('flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2', edits === k ? 'border-brand' : 'border-line-2')}>{edits === k && <span className="h-2 w-2 rounded-full bg-brand" />}</span>
+                  {t(`sync.wb.edits.${k}`)}
+                </span>
+                <span className="mt-0.5 block ps-6 text-sm leading-relaxed text-muted">{t(`sync.wb.edits.${k}Hint`)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <h3 className="font-bold">{t('sync.wb.files')}</h3>
+          <p className="text-sm text-muted">{path}</p>
+          {files}
+        </div>
+      </div>
+
+      {wb.list.length > 0 ? (
+        <div className="mt-5">
+          <h3 className="mb-2 font-bold">{t('sync.wb.list')}</h3>
+          {phone ? (
+            <ul className="divide-y divide-line">
+              {wb.list.map(w => (
+                <li key={w.key} className="py-3">
+                  <bdi className="block break-words font-semibold">{w.name}</bdi>
+                  <div className="mt-1"><Badge tone={WB_TONE[w.state]}>{t(`sync.wb.st.${w.state}`)}</Badge></div>
+                  {wbErr(w.last_error) && w.state === 'error' && <div className="mt-0.5 text-sm text-danger">{wbErr(w.last_error)}</div>}
+                  <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5 text-sm">
+                    <dt className="text-muted">{t('sync.wb.written')}</dt><dd>{when(w.written_at)}</dd>
+                    <dt className="text-muted">{t('sync.wb.read')}</dt><dd>{when(w.read_at)}</dd>
+                    <dt className="text-muted">{t('sync.wb.by')}</dt><dd><bdi>{w.last_modified_by ?? '–'}</bdi></dd>
+                    <dt className="text-muted">{t('sync.wb.pending')}</dt><dd>{pending(w)}</dd>
+                  </dl>
+                </li>))}
+            </ul>
+          ) : (
+            <ScrollX className="rounded-lg border border-line">
+              <table className="w-full min-w-[760px] text-[14.5px]">
+                <thead className="bg-paper/70"><tr><Th>{t('sync.wb.file')}</Th><Th>{t('sync.wb.state')}</Th><Th>{t('sync.wb.written')}</Th><Th>{t('sync.wb.read')}</Th><Th>{t('sync.wb.by')}</Th><Th>{t('sync.wb.pending')}</Th></tr></thead>
+                <tbody>
+                  {wb.list.map(w => (
+                    <tr key={w.key} className="border-t border-line">
+                      <Td><bdi className="font-semibold">{w.name}</bdi></Td>
+                      <Td><Badge tone={WB_TONE[w.state]}>{t(`sync.wb.st.${w.state}`)}</Badge>{wbErr(w.last_error) && w.state === 'error' && <div className="mt-1 text-sm text-danger">{wbErr(w.last_error)}</div>}</Td>
+                      <Td>{when(w.written_at)}</Td><Td>{when(w.read_at)}</Td><Td><bdi>{w.last_modified_by ?? '–'}</bdi></Td><Td>{pending(w)}</Td>
+                    </tr>))}
+                </tbody>
+              </table>
+            </ScrollX>
+          )}
+        </div>
+      ) : on && <p className="mt-4 text-[15px] text-muted">{t('sync.wb.none')}</p>}
+
+      {s.can_edit && on && (
+        <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center">
+          <Button variant="primary" className="max-sm:w-full" loading={busy === 'now'} disabled={running} onClick={now}><FileSpreadsheet size={16} />{t('sync.wb.now')}</Button>
+          <span className="text-sm text-muted">{t('sync.wb.nowHint')}</span>
+        </div>
+      )}
+
+      <Modal open={confirm} onClose={() => setConfirm(false)} title={t('sync.wb.confirmTitle')}
+        footer={<><Button onClick={() => setConfirm(false)}>{t('common.cancel')}</Button>
+          <Button variant="primary" loading={busy === 'flip'} onClick={async () => { await set({ write: true }, 'flip', t('sync.wb.saved', { state: t('sync.wb.on') })); setConfirm(false) }}>{t('sync.wb.confirmOk')}</Button></>}>
+        <div className="space-y-3">
+          <p className="text-[15px] leading-relaxed">{fill('sync.wb.confirmBody', { folder: path })}</p>
+          {files}
+          <Alert tone="warn">{t('sync.wb.privacy')}</Alert>
+          <p className="text-sm text-muted">{t(edits === 'apply' ? 'sync.wb.edits.applyHint' : 'sync.wb.edits.reviewHint')}</p>
+        </div>
+      </Modal>
+    </Card>
+  )
+}
+
 export default function SyncPage() {
   const [s, setS] = useState<Status | null>(null)
   const [loadErr, setLoadErr] = useState(false)
@@ -209,6 +353,7 @@ export default function SyncPage() {
       </Card>
 
       <AutoCard s={s} onSaved={load} />
+      <WorkbooksCard s={s} onSaved={load} running={!!s.running} />
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Card data-tour="sync-check" className="p-5">

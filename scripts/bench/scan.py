@@ -177,6 +177,19 @@ REVIEW = [
     ri(17, 'doc_fill', 'medium', C[0]['player_id'], C[0]['id'], CFILES[0], {'field': 'pay_months', 'value': '10', 'norm': '10', 'confidence': 'medium', 'binding': True}),
     ri(18, 'doc_differs', 'high', C[0]['player_id'], C[0]['id'], CFILES[0], {'field': 'ends_on', 'value': '2028-06-30', 'norm': '2028-06-30', 'confidence': 'medium', 'binding': True, 'shown': '2027-05-31', 'decided_by': 'sheet'}),
     ri(19, 'option_deadline', 'medium', C1['player_id'], C1['id'], CFILES[0], {'deadline': (datetime.date.today() + datetime.timedelta(days=20)).isoformat(), 'by': 'club', 'text': 'עונה נוספת בתנאים של העונה האחרונה', 'binding': True}),
+    # stage 9c: changes made in the system's workbooks (invented values; who saved the file: a display name only)
+    ri(20, 'workbook_edit', 'medium', C[0]['player_id'], C[0]['id'], data={'edit_id': uid(9620), 'reason': 'edit', 'workbook': 'חוזים ושחקנים – נוער.xlsx', 'book': 'contracts', 'field': 'monthly_agorot',
+       'workbook_value': '160000', 'system_value': '150000', 'base_value': '150000', 'edited_by': 'דנה כספים', 'edited_at': '2026-12-14T09:30:00Z'}),
+    ri(21, 'workbook_edit', 'high', C[1]['player_id'], C[1]['id'], data={'edit_id': uid(9621), 'reason': 'both', 'workbook': 'חוזים ושחקנים – נוער.xlsx', 'book': 'contracts', 'field': 'ends_on',
+       'workbook_value': '2028-06-30', 'system_value': '2028-05-31', 'base_value': '2027-05-31', 'edited_by': 'דנה כספים', 'edited_at': '2026-12-14T09:30:00Z'}),
+    ri(22, 'workbook_edit', 'medium', C[2]['player_id'], C[2]['id'], data={'edit_id': uid(9622), 'reason': 'invalid', 'workbook': 'חוזים ושחקנים – נערים א על.xlsx', 'book': 'contracts', 'field': 'monthly_agorot',
+       'raw': 'אלף וחמש מאות', 'why': 'number', 'system_value': '80000', 'base_value': '80000', 'edited_by': 'מאמן לדוגמה', 'edited_at': '2026-12-13T17:05:00Z'}),
+    ri(23, 'workbook_edit', 'high', None, None, data={'edit_id': uid(9623), 'reason': 'structure', 'workbook': 'חוזים ושחקנים – נערים א מערב.xlsx', 'book': 'contracts',
+       'problems': [{'deleted': 1}, {'cells': 2, 'examples': [{'row': SQUAD[3]['full_name'], 'column': 'שם השחקן'}]}], 'edited_by': 'כספים לדוגמה', 'edited_at': '2026-12-13T12:00:00Z'}),
+    ri(24, 'workbook_pay_edit', 'medium', C[4]['player_id'], C[4]['id'], data={'edit_id': uid(9624), 'reason': 'lower', 'workbook': 'תשלומים – 2026-27.xlsx', 'book': 'payments', 'field': 'paid_agorot',
+       'month': '2026-10-01', 'workbook_value': '200000', 'system_value': '300000', 'base_value': '300000', 'edited_by': 'דנה כספים', 'edited_at': '2026-12-14T09:31:00Z'}),
+    ri(25, 'workbook_pay_edit', 'medium', C[6]['player_id'], C[6]['id'], data={'edit_id': uid(9625), 'reason': 'edit', 'workbook': 'תשלומים – 2026-27.xlsx', 'book': 'payments', 'field': 'paid_agorot',
+       'month': '2026-12-01', 'workbook_value': '100000', 'edited_by': 'דנה כספים', 'edited_at': '2026-12-14T09:31:00Z'}),
 ]
 OPEN = [r for r in REVIEW if r['status'] == 'open']
 REVIEW_COUNTS = {'total': len(OPEN), 'by_kind': {k: sum(1 for r in OPEN if r['kind'] == k) for k in {r['kind'] for r in OPEN}},
@@ -295,23 +308,31 @@ def srun(n, mode, trig, status, mins, new=0, ch=0, rm=0, up=0, dur=None, code=No
     st = ago(minutes=mins)
     return {'id': uid(8100 + n), 'kind': 'manual' if trig == 'files' else 'auto', 'mode': mode, 'trigger': trig, 'status': status, 'started_at': st, 'finished_at': None if status == 'running' else st,
             'files_seen': 88, 'files_new': new, 'files_changed': ch, 'files_removed': rm, 'files_uploaded': up, 'duration_ms': dur, 'error': code, 'error_code': code, 'graph_code': graph}
-SYNC_SET = {'host': 'haderafc.sharepoint.com', 'site_path': '', 'library': 'Documents', 'folder': 'Hadera System', 'every_minutes': 15, 'auto_read_per_day': 10, 'auto': True}
+SYNC_SET = {'host': 'haderafc.sharepoint.com', 'site_path': '', 'library': 'Documents', 'folder': 'Hadera System', 'every_minutes': 15, 'auto_read_per_day': 10, 'auto': True, 'write': True, 'workbook_edits': 'review'}
 STEPS_OK = [{'step': 'token', 'ok': True, 'code': None}, {'step': 'site', 'ok': True, 'code': None}, {'step': 'folder', 'ok': True, 'code': None}]
 SYNC_RUNS = [srun(1, 'sync', 'clock', 'ok', 6, 2, 1, 0, 3, 8400), srun(2, 'sync', 'clock', 'ok', 21, 0, 0, 0, 0, 2100), srun(3, 'sync', 'person', 'partial', 52, 61, 0, 0, 61, 99000, 'err.sync_budget'),
              srun(4, 'sync', 'clock', 'ok', 45, 27, 0, 1, 27, 71000), srun(5, 'check', 'person', 'ok', 60, dur=1900), srun(6, 'sync', 'files', None, 60 * 26, 88, 0, 0, 88)]
+# stage 9c: the system's own workbooks (invented names); who saved a file last is a display name only
+WB_NAMES = ['חוזים ושחקנים – בוגרים.xlsx', 'חוזים ושחקנים – נוער.xlsx', 'חוזים ושחקנים – נערים א על.xlsx', 'חוזים ושחקנים – נערים א מערב.xlsx', 'תשלומים – 2026-27.xlsx']
+def wbk(i, state, written=30, read=None, by=None, pending=0, err=None):
+    return {'key': f'k{i}', 'kind': 'payments' if WB_NAMES[i].startswith('תשלומים') else 'contracts', 'name': WB_NAMES[i], 'state': state, 'written_at': ago(minutes=written) if written else None,
+            'read_at': ago(minutes=read) if read else None, 'last_modified_by': by, 'last_modified_at': ago(minutes=read) if read else None, 'skips': 1 if state == 'locked' else 0, 'last_error': err, 'pending': pending}
+WB_ON = {'folder': 'Hadera Next', 'names': WB_NAMES, 'list': [wbk(0, 'written'), wbk(1, 'edited', 21, 7, 'דנה כספים', 3), wbk(2, 'written', 52), wbk(3, 'locked', 60 * 24, 40, 'מאמן לדוגמה'), wbk(4, 'written', 6, 6, 'Hadera Next Sync')]}
+WB_FAIL = {'folder': 'Hadera Next', 'names': WB_NAMES, 'list': [wbk(0, 'damaged', 90, 15, 'כספים לדוגמה', 1), wbk(1, 'error', 90, err='err.workbook_write'), wbk(4, 'missing', 120)]}
 SYNC_STATUS = {
     'on': {'connection': 'ok', 'set_up': True, 'missing': [], 'not_set_up_at': None, 'last_ok_at': ago(minutes=6), 'last_sync_at': ago(minutes=6), 'last_manual_at': ago(hours=26),
            'last_error_code': None, 'last_graph_code': None, 'fail_streak': 0, 'last_check': STEPS_OK, 'checked_at': ago(minutes=60), 'running': None,
-           'next_run_at': ago(minutes=-9), 'can_edit': True, 'settings': SYNC_SET, 'read_today': 7, 'read_waiting': 2, 'runs': SYNC_RUNS},
+           'next_run_at': ago(minutes=-9), 'can_edit': True, 'settings': SYNC_SET, 'read_today': 7, 'read_waiting': 2, 'runs': SYNC_RUNS, 'workbooks': WB_ON},
     'off': {'connection': 'not_configured', 'set_up': False, 'missing': ['tenant', 'secret'], 'not_set_up_at': ago(minutes=12), 'last_ok_at': None, 'last_sync_at': None, 'last_manual_at': ago(hours=26),
             'last_error_code': 'err.sync_not_set_up', 'last_graph_code': None, 'fail_streak': 0, 'last_check': [{'step': 'token', 'ok': False, 'code': 'err.sync_not_set_up'}, {'step': 'site', 'ok': None, 'code': None}, {'step': 'folder', 'ok': None, 'code': None}],
-            'checked_at': ago(minutes=12), 'running': None, 'next_run_at': ago(minutes=-48), 'can_edit': True, 'settings': dict(SYNC_SET, auto=False), 'read_today': 0, 'read_waiting': 0,
+            'checked_at': ago(minutes=12), 'running': None, 'next_run_at': ago(minutes=-48), 'can_edit': True, 'settings': dict(SYNC_SET, auto=False, write=False), 'read_today': 0, 'read_waiting': 0,
+            'workbooks': {'folder': 'Hadera Next', 'names': WB_NAMES, 'list': []},
             'runs': [srun(7, 'check', 'person', 'not_set_up', 12, dur=400, code='err.sync_not_set_up'), SYNC_RUNS[-1]]},
     'failing': {'connection': 'error', 'set_up': True, 'missing': [], 'not_set_up_at': None, 'last_ok_at': ago(hours=3), 'last_sync_at': ago(hours=3), 'last_manual_at': ago(hours=26),
                 'last_error_code': 'err.sync_auth', 'last_graph_code': 'AADSTS7000215', 'fail_streak': 4,
                 'last_check': [{'step': 'token', 'ok': False, 'code': 'err.sync_auth'}, {'step': 'site', 'ok': None, 'code': None}, {'step': 'folder', 'ok': None, 'code': None}], 'checked_at': ago(minutes=20),
                 'running': {'id': uid(8199), 'mode': 'sync', 'trigger': 'clock', 'started_at': ago(minutes=1), 'files_seen': 34, 'files_uploaded': 5, 'steps': None},
-                'next_run_at': None, 'can_edit': True, 'settings': SYNC_SET, 'read_today': 10, 'read_waiting': 4,
+                'next_run_at': None, 'can_edit': True, 'settings': dict(SYNC_SET, workbook_edits='apply'), 'read_today': 10, 'read_waiting': 4, 'workbooks': WB_FAIL,
                 'runs': [srun(9, 'sync', 'clock', 'failed', 15 * i, dur=1200, code='err.sync_auth', graph='AADSTS7000215') for i in range(1, 5)] + SYNC_RUNS[:3]},
 }
 
@@ -435,7 +456,7 @@ def jwt():
 AUTH_USER = {'id': U, 'aud': 'authenticated', 'role': 'authenticated', 'email': 'bench@users.haderanext.app', 'app_metadata': {}, 'user_metadata': {}, 'created_at': '2026-12-01T10:00:00Z'}
 SESSION = {'access_token': jwt(), 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(time.time()) + 86400 * 30, 'refresh_token': 'bench', 'user': AUTH_USER}
 SCREENS = [('overview', '/'), ('users', '/users'), ('players', '/players'), ('player', f"/players/{P0['player_id']}"), ('squads', '/squads'), ('settings', '/settings'),
-           ('files', '/files'), ('sync', '/sync'), ('sync-off', '/sync?bench=off'), ('sync-failing', '/sync?bench=failing'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('contract-drafts', '/contracts/drafts'), ('contract-draft', f"/contracts/drafts/{uid(5001)}"),
+           ('files', '/files'), ('sync', '/sync'), ('sync-off', '/sync?bench=off'), ('sync-failing', '/sync?bench=failing'), ('sync-wb-confirm', '/sync?bench=off', 'wbconfirm'), ('documents', '/documents'), ('contracts', '/contracts'), ('contract', f"/contracts/{C1['id']}"), ('contract-drafts', '/contracts/drafts'), ('contract-draft', f"/contracts/drafts/{uid(5001)}"),
            ('contract-draft-new', f"/contracts/drafts/new?player={P0['player_id']}"), ('payments', '/payments'), ('liabilities', '/liabilities'), ('review', '/review'),
            ('review-select', '/review', 'select'), ('review-bulk', '/review', 'bulk'), ('deadlines', '/deadlines'), ('transfers', '/transfers'),
            ('notifications', '/notifications'), ('notif-prefs-off', '/notifications?tab=prefs', 'push:off'), ('notif-prefs-on', '/notifications?tab=prefs', 'push:on'),
@@ -451,6 +472,8 @@ async def act(pg, what):
         await pg.get_by_role('button', name='בחירה של כמה פריטים').click()
         boxes = pg.locator('[role=checkbox]')
         for i in (0, 2, 3): await boxes.nth(i).click()
+    elif what == 'wbconfirm':
+        await pg.get_by_role('switch', name='חוברות Excel של המערכת').click()
     elif what == 'bell':
         await pg.locator('[data-tour=bell]:visible').first.click()
     elif what == 'bulk':

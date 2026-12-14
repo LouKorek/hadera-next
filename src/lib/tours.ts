@@ -62,6 +62,7 @@ export const TOURS: TourMap = {
     { target: 'sync-state', title: 'tour.sync.1.t', body: 'tour.sync.1.b' },
     { target: 'page-actions', title: 'tour.sync.2.t', body: 'tour.sync.2.b' },
     { target: 'sync-auto', title: 'tour.sync.auto.t', body: 'tour.sync.auto.b' },
+    { target: 'sync-workbooks', title: 'tour.sync.wb.t', body: 'tour.sync.wb.b' },
     { target: 'sync-check', title: 'tour.sync.3.t', body: 'tour.sync.3.b' },
     { target: 'sync-read', title: 'tour.sync.4.t', body: 'tour.sync.4.b' },
     { target: 'sync-runs', title: 'tour.sync.5.t', body: 'tour.sync.5.b' },

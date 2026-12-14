@@ -125,9 +125,13 @@ export interface SheetJS {
   read(data: ArrayBuffer, opts: { cellDates: boolean }): { SheetNames: string[]; Sheets: Record<string, unknown> }
   utils: { sheet_to_json(ws: unknown, opts: { header: 1; raw: boolean; defval: null }): Cell[][] }
 }
-/** A workbook's bytes to the rows the database takes: every sheet as plain rows, then parseWorkbook. */
+/** The very hidden sheet that marks a workbook the system wrote itself (Hadera Next/…): never club data. */
+export const SYSTEM_MARKER_SHEET = 'hadera_next'
+/** A workbook's bytes to the rows the database takes: every sheet as plain rows, then parseWorkbook. A workbook of the
+ *  system's own (copied or moved out of its sub-folder, or loaded by hand) gives nothing. */
 export function readWorkbook(XLSX: SheetJS, data: ArrayBuffer, teams: string[], seasonStartYear: number): Parsed {
   const wb = XLSX.read(data, { cellDates: true })
+  if (wb.SheetNames.includes(SYSTEM_MARKER_SHEET)) return { rows: [], skipped: [{ sheet: '*', reason: 'system_workbook' }] }
   const all: Record<string, Cell[][]> = {}
   for (const n of wb.SheetNames) all[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })
   return parseWorkbook(all, teams, seasonStartYear)

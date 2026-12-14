@@ -2,7 +2,7 @@
 // table for the screen, for Excel and for PDF. Nothing here adds money up: every total comes from the database.
 import { byWords, daysWords } from './clauses'
 import { monthText, todayIso } from './payments'
-import { docKind, monthFull, readError, showNorm } from './review'
+import { docKind, monthFull, readError, showNorm, workbookSentence } from './review'
 import { date, hasKey, money, num, t, type Key } from '../i18n'
 
 export type ReportId = 'contracts' | 'pay_schedule' | 'paid_vs_due' | 'liabilities' | 'deadlines' | 'missing' | 'review'
@@ -96,6 +96,7 @@ export function reviewText(kind: string, d: J, player?: string | null): string {
     case 'payment_differs': return t('review.s.payment_differs', { month: monthFull(String(d.month)), sheet: M(d.sheet_agorot), manual: M(d.manual_agorot) })
     case 'contract_ending': { const end = String(d.ends_on ?? ''); return `${t(end < todayIso() ? 'review.s.contract_ended' : 'review.s.contract_ending', { date: date(end) })}${d.ends_approx === true ? ` ${t('review.approx')}` : ''}` }
     case 'option_deadline': { const dl = String(d.deadline ?? ''); return t(dl < todayIso() ? 'review.s.option_passed' : 'review.s.option_deadline', { by: byWords(d.by as string | null), date: date(dl) }) }
+    case 'workbook_edit': case 'workbook_pay_edit': return workbookSentence(d, String(player ?? ''))
     default: return hasKey(`review.k.${kind}`) ? t(`review.k.${kind}` as Key) : kind
   }
 }

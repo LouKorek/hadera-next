@@ -7,7 +7,7 @@ import { mutate, useOutbox } from '../lib/outbox'
 import { isAdmin, useAuth } from '../lib/auth'
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, SearchInput, Segmented, Select, Spinner, Stat, Textarea, cx } from '../components/ui'
 import { HelpButton } from '../layouts/AppShell'
-import { ACCEPTS, BULK_ACCEPTS, SEV_TONE, SEVERITIES, areaOf, docKind, fill, monthFull, readError, showNorm, todayDate, type Area, type ReviewCounts, type ReviewItem, type ReviewKind, type ReviewStatus, type Severity, type SheetValue, KINDS } from '../lib/review'
+import { BULK_ACCEPTS, SEV_TONE, SEVERITIES, acceptable, areaOf, docKind, fill, isWorkbook, monthFull, readError, showNorm, todayDate, wbField, wbProblems, wbValue, wbWhen, wbWho, type Area, type ReviewCounts, type ReviewItem, type ReviewKind, type ReviewStatus, type Severity, type SheetValue, KINDS } from '../lib/review'
 import { date, hasKey, money, t, tErr, type Key } from '../i18n'
 import { byWords } from '../lib/clauses'
 
@@ -52,6 +52,15 @@ function sentence(it: ReviewItem): ReactNode {
       const dl = String(d.deadline ?? '')
       return fill(dl < todayDate() ? 'review.s.option_passed' : 'review.s.option_deadline', { by: byWords(d.by as string | null), date: N(date(dl)) })
     }
+    case 'workbook_edit': case 'workbook_pay_edit': {
+      const who = <bdi className="font-semibold">{wbWho(d)}</bdi>, when = <span className="num whitespace-nowrap">{wbWhen(d)}</span>
+      const wf = <span className="font-semibold">{wbField(d)}</span>, player = B(it.player_name ?? t('review.noPlayer'))
+      const W = (v: unknown) => <bdi className="num whitespace-nowrap font-semibold">{wbValue(d, v)}</bdi>
+      if (d.reason === 'structure') return fill('review.s.workbook_structure', { workbook: B(d.workbook), name: who, date: when, what: <span>{wbProblems(d)}</span> })
+      if (d.reason === 'invalid') return fill('review.s.workbook_invalid', { field: wf, player, raw: <bdi className="font-semibold">{d.raw == null ? t('review.wb.empty') : `"${String(d.raw)}"`}</bdi>,
+        why: hasKey(`review.wbwhy.${String(d.why)}`) ? t(`review.wbwhy.${String(d.why)}` as Key) : '', name: who, date: when })
+      return fill('review.s.workbook_edit', { field: wf, player, from: W(d.system_value), to: W(d.workbook_value), name: who, date: when })
+    }
   }
 }
 
@@ -81,6 +90,15 @@ function evidence(it: ReviewItem): ReactNode[] {
     case 'folder_unmatched': return d.folder ? [<Line key="f" label={t('review.ev.folder')} value={<bdi>{String(d.folder)}</bdi>} />] : []
     case 'option_deadline': return it.file_name ? [<Line key="f" label={t('review.ev.doc')} value={<bdi className="break-words">{it.file_name}</bdi>} origin={typeof d.text === 'string' ? d.text : undefined} />] : []
     case 'doc_failed': case 'doc_minor_unsigned': return it.file_name ? [<Line key="f" label={t('review.ev.doc')} value={<bdi className="break-words">{it.file_name}</bdi>} />] : []
+    case 'workbook_edit': case 'workbook_pay_edit': {
+      const W = (v: unknown) => <bdi className="num whitespace-nowrap">{wbValue(d, v)}</bdi>
+      if (d.reason === 'structure') return [<Line key="w" label={t('review.ev.workbook')} value={<bdi className="break-words">{String(d.workbook ?? '')}</bdi>} />]
+      return [
+        <Line key="w" label={t('review.ev.workbook')} value={d.reason === 'invalid' ? <bdi>{String(d.raw ?? t('review.wb.empty'))}</bdi> : W(d.workbook_value)} origin={String(d.workbook ?? '')} />,
+        <Line key="s" label={t('review.ev.system')} value={W(d.system_value)} />,
+        ...(d.reason === 'both' ? [<Line key="b" label={t('review.ev.base')} value={W(d.base_value)} />] : []),
+      ]
+    }
     default: return []
   }
 }
@@ -94,6 +112,12 @@ function notes(it: ReviewItem): string[] {
   }
   if (it.kind === 'option_deadline' && d.binding === false) out.push(t('dl.notBinding'))
   if (it.kind === 'doc_differs' && typeof d.decided_by === 'string') out.push(t('review.decidedBy', { by: t(`review.by.${d.decided_by}` as Key) }))
+  if (isWorkbook(it.kind)) {
+    if (d.reason === 'both') out.push(t('review.wbn.both', { base: wbValue(d, d.base_value) }))
+    if (d.reason === 'contradicts_doc') out.push(t('review.wbn.contradicts_doc'))
+    if (d.reason === 'lower') out.push(t('review.wbn.lower'))
+    if (d.reason !== 'structure' && it.status === 'open') out.push(t('review.wbn.dismiss'))
+  }
   return out
 }
 
@@ -134,14 +158,20 @@ function ItemCard({ it, decide, open, canDecide, canAccept, can, siblings, bulk,
         {it.file_id && can('documents') && <button type="button" onClick={() => open(it)} className={link}>{t('review.openFile')}</button>}
         {areaOf(it.kind) === 'payments' && it.player_id && can('payments') && <Link to={`/payments?player=${it.player_id}`} className={link}>{t('review.toPayments')}</Link>}
         {(it.kind === 'folder_unmatched' || it.kind === 'doc_failed') && can('documents') && <Link to="/documents" className={link}>{t('review.toDocuments')}</Link>}
+        {isWorkbook(it.kind) && can('sync') && <Link to="/sync" className={link}>{t('sync.wb.title')}</Link>}
       </div>
       {it.status !== 'open' && (it.decided_at || it.note) && (
         <p className="mt-2 text-sm text-muted">{it.decided_at && fill('review.decidedOn', { date: N(date(it.decided_at)) })}{it.note && <> · {t('review.noteIs', { note: '' })}<bdi>{it.note}</bdi></>}</p>
       )}
       {canDecide && !pick.on && (
         <div className="mt-3 border-t border-line pt-3">
-          {it.status === 'open' && canAccept && ACCEPTS.includes(it.kind) && (
+          {it.status === 'open' && canAccept && acceptable(it) && (
             <div className="mb-3">
+              {isWorkbook(it.kind) && (
+                <Button variant="primary" onClick={() => accept(undefined, it.kind === 'workbook_pay_edit'
+                  ? <>{fill('review.m.acceptPay', { name: B(who), month: <span className="whitespace-nowrap">{monthFull(String(d.month ?? '').slice(0, 10))}</span>, value: V('paid_agorot', d.workbook_value) })}{d.reason === 'lower' && <> {t('review.wbn.lower')}</>}</>
+                  : fill('review.m.accept', { field: fieldName(f), name: B(who), value: V(f, d.workbook_value) }))}>{t('review.a.takeWorkbook')}</Button>
+              )}
               {it.kind === 'name_check' && (
                 <Button variant="primary" onClick={() => accept(undefined, fill('review.m.nameOk', { name: B(d.name ?? it.player_name) }))}>{t('review.a.nameOk')}</Button>
               )}
@@ -198,7 +228,8 @@ function ItemCard({ it, decide, open, canDecide, canAccept, can, siblings, bulk,
 function BulkLine({ it, action }: { it: ReviewItem; action: BulkAction }) {
   const d = it.data, f = String(d.field ?? '')
   const what = action === 'accept'
-    ? it.kind === 'name_check' ? <>{t('review.k.name_check')}: <bdi className="font-semibold">{String(d.name ?? it.player_name ?? '')}</bdi> · {t('review.bulk.nameOk')}</> : <>{fieldName(f)}: {V(f, d.norm)}{it.kind === 'doc_differs' && <span className="text-sm text-muted"> ({t('review.ev.shown')}: <bdi className="num">{showNorm(f, d.shown)}</bdi>)</span>}</>
+    ? isWorkbook(it.kind) ? <>{wbField(d)}: <bdi className="num">{wbValue(d, d.workbook_value)}</bdi> <span className="text-sm text-muted">({t('review.ev.system')}: <bdi className="num">{wbValue(d, d.system_value)}</bdi>)</span></>
+    : it.kind === 'name_check' ? <>{t('review.k.name_check')}: <bdi className="font-semibold">{String(d.name ?? it.player_name ?? '')}</bdi> · {t('review.bulk.nameOk')}</> : <>{fieldName(f)}: {V(f, d.norm)}{it.kind === 'doc_differs' && <span className="text-sm text-muted"> ({t('review.ev.shown')}: <bdi className="num">{showNorm(f, d.shown)}</bdi>)</span>}</>
     : t(`review.k.${it.kind}` as Key)
   return (
     <li className="border-b border-line py-2 last:border-0">
@@ -309,10 +340,11 @@ export default function ReviewPage() {
   useEffect(() => { setSelecting(false); setSelected(new Set()) }, [status])
 
   const mayDecide = (it: ReviewItem) => can('review', 2) && (can(areaOf(it.kind), 2) || (it.kind === 'folder_unmatched' && (can('files', 2) || admin)))
-  const mayAccept = (it: ReviewItem) => it.kind === 'folder_unmatched' ? (can('files', 2) || admin) : it.kind === 'name_check' ? can('players', 2) : can('contracts', 2)
+  const mayAccept = (it: ReviewItem) => it.kind === 'folder_unmatched' ? (can('files', 2) || admin) : it.kind === 'name_check' ? can('players', 2)
+    : it.kind === 'workbook_pay_edit' ? can('payments', 2) : can('contracts', 2)
 
   const picked = (rows ?? []).filter(r => r.status === 'open' && selected.has(r.id) && mayDecide(r))
-  const pickAccept = picked.length > 0 && picked.every(r => BULK_ACCEPTS.includes(r.kind) && mayAccept(r))
+  const pickAccept = picked.length > 0 && picked.every(r => BULK_ACCEPTS.includes(r.kind) && acceptable(r) && mayAccept(r))
   const pickable = shown.filter(r => r.status === 'open' && mayDecide(r))
   const toggle = (id: string) => setSelected(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   async function bulkDone(n: number | null) {
@@ -406,7 +438,7 @@ export default function ReviewPage() {
               ? <button type="button" className="tap-auto text-sm font-semibold text-brand hover:underline" onClick={() => setSelected(new Set(pickable.map(r => r.id)))}>{t('review.bulk.allShown')}</button>
               : <button type="button" className="tap-auto text-sm font-semibold text-brand hover:underline" onClick={() => setSelected(new Set())}>{t('review.bulk.clear')}</button>}
             <div className="flex w-full flex-wrap gap-2 sm:ms-auto sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
-              {pickAccept && <Button variant="primary" onClick={() => setBulkAsk({ items: picked, action: 'accept' })}>{t('review.bulk.accept')}</Button>}
+              {pickAccept && <Button variant="primary" onClick={() => setBulkAsk({ items: picked, action: 'accept' })}>{t(picked.some(r => isWorkbook(r.kind)) ? 'review.bulk.acceptValues' : 'review.bulk.accept')}</Button>}
               <Button disabled={picked.length === 0} onClick={() => setBulkAsk({ items: picked, action: 'done' })}>{t('review.a.done')}</Button>
               <Button disabled={picked.length === 0} variant="ghost" onClick={() => setBulkAsk({ items: picked, action: 'dismiss' })}>{t('review.a.dismiss')}</Button>
             </div>

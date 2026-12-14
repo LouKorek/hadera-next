@@ -1,4 +1,6 @@
-// sharepoint-sync: reads the club's SharePoint folder when the database asks (pg_net posts { ticket }). Nobody's browser
+// sharepoint-sync: reads the club's SharePoint folder when the database asks (pg_net posts { ticket }), and, only when the
+// owner switched it on (system_config sync_write), writes the system's own workbooks into the sub-folder "Hadera Next"
+// (_shared/wbsync.ts; every write passes guardWrite in _shared/workbooks.ts). Nobody's browser
 // calls it. The ticket is the only way in: single use, ten minutes, given out by the database for one run (sync_start_inner,
 // from the clock, "סנכרן עכשיו" or "בדוק חיבור"). The work runs in the background (EdgeRuntime.waitUntil) after a 202,
 // within a time budget well inside the platform's limit; what is left continues at the next run.
